@@ -1,0 +1,140 @@
+{% extends "admin/base.html" %}
+
+{% macro stat_card(label, value, hint='') %}
+<div class="card h-100">
+  <div class="card-body">
+    <div class="small text-secondary">{{ label }}</div>
+    <div class="fs-4 fw-bold text-primary">{{ value }}</div>
+    {% if hint %}<div class="small text-secondary">{{ hint }}</div>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro trend_chart(title, series) %}
+{% set peak = (series | map(attribute='count') | max) or 1 %}
+<div class="card h-100">
+  <div class="card-header bg-white fw-semibold">{{ title }}</div>
+  <div class="card-body">
+    <div class="trend-bar mb-2">
+      {% for point in series %}
+        <div class="bar {{ 'zero' if point.count == 0 }}"
+             style="height: {{ (point.count * 100 / peak) | round(1) }}%;"
+             title="{{ point.date }}：{{ point.count }}"></div>
+      {% endfor %}
+    </div>
+    <div class="d-flex justify-content-between small text-secondary">
+      {% for point in series %}
+        <span>{{ point.label }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block page_title %}数据看板{% endblock %}
+{% block heading %}数据看板{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">{{ stat_card('总用户数', overview.user_count, '今日新增 ' ~ overview.new_users_today) }}</div>
+  <div class="col-6 col-lg-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="small text-secondary">待审核内容</div>
+        <div class="fs-4 fw-bold {{ 'text-danger' if overview.pending_total else 'text-primary' }}">
+          {{ overview.pending_total }}
+        </div>
+        <div class="small">
+          <a href="{{ url_for('admin.audits') }}">立即处理</a>
+          <span class="text-secondary">
+            （服 {{ pending.service }} / 商 {{ pending.goods }} / 任 {{ pending.task }}）
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="small text-secondary">待处理举报</div>
+        <div class="fs-4 fw-bold {{ 'text-danger' if overview.pending_reports else 'text-primary' }}">
+          {{ overview.pending_reports }}
+        </div>
+        <div class="small"><a href="{{ url_for('admin.reports') }}">立即处理</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="small text-secondary">进行中订单</div>
+        <div class="fs-4 fw-bold text-primary">{{ overview.active_orders }}</div>
+        <div class="small text-secondary">已完成 {{ overview.completed_orders }} 单</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">{{ trend_chart('近 7 天新增用户', user_trend) }}</div>
+  <div class="col-lg-6">{{ trend_chart('近 7 天新增订单', order_trend) }}</div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">分类分布（在架内容）</div>
+      <div class="card-body">
+        {% for group in distribution %}
+          <div class="mb-3">
+            <div class="small fw-semibold mb-2">{{ biz_labels[group.biz_type] }}</div>
+            {% if group.rows %}
+              {% for row in group.rows %}
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="small" style="width:96px;">{{ row.name }}</span>
+                  <div class="progress flex-grow-1" style="height:8px;" role="progressbar"
+                       aria-label="{{ row.name }}" aria-valuenow="{{ row.percent }}"
+                       aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" style="width: {{ row.percent }}%;"></div>
+                  </div>
+                  <span class="small text-secondary" style="width:56px;text-align:right;">
+                    {{ row.count }} 条
+                  </span>
+                </div>
+              {% endfor %}
+            {% else %}
+              <p class="small text-secondary mb-0">暂无在架内容。</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+        <span>最近操作</span>
+        <a class="small" href="{{ url_for('admin.logs') }}">全部日志</a>
+      </div>
+      <div class="card-body p-0">
+        {% if recent_logs %}
+          <ul class="list-group list-group-flush small">
+            {% for log in recent_logs %}
+              <li class="list-group-item d-flex justify-content-between gap-2">
+                <span>
+                  <code class="text-secondary">{{ log.action }}</code>
+                  {% if log.target_type %}<span class="text-secondary">· {{ log.target_type }}#{{ log.target_id }}</span>{% endif %}
+                </span>
+                <span class="text-secondary text-nowrap">{{ log.created_at | dt('%m-%d %H:%M') }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small text-secondary p-3 mb-0">还没有操作记录。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

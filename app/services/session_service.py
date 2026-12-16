@@ -78,6 +78,40 @@ def is_remembered() -> bool:
     return int(session.get(SLIDING_TTL, LOGIN_TTL)) >= REMEMBER_TTL
 
 
+def enforce_account_status() -> bool:
+    """已登录用户的账号状态检查。
+
+    4.5：封禁用户的会话立即失效。会话 cookie 是无状态的，
+    做不到“服务端主动踢掉”，所以每次请求都查一次状态——
+    效果是封禁后的下一个请求就登不出去。
+    """
+    if not current_user.is_authenticated:
+        return True
+    if current_user.status in ("banned", "inactive"):
+        clear_login()
+        flash("账号已被封禁，请联系管理员", "error")
+        return False
+    return True
+
+
+# ------------------------------------------------------------
+# 强制修改密码（FR-K01：种子管理员首次登录强制修改密码）
+# ------------------------------------------------------------
+MUST_CHANGE_PASSWORD = "must_change_password"
+
+
+def mark_password_change_required() -> None:
+    session[MUST_CHANGE_PASSWORD] = True
+
+
+def is_password_change_required() -> bool:
+    return bool(session.get(MUST_CHANGE_PASSWORD))
+
+
+def clear_password_change_required() -> None:
+    session.pop(MUST_CHANGE_PASSWORD, None)
+
+
 def remaining_seconds() -> int:
     """剩余有效秒数。"""
     abs_exp = session.get(ABS_EXP)

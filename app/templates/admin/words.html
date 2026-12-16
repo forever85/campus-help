@@ -1,0 +1,104 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}敏感词管理{% endblock %}
+{% block heading %}敏感词管理{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form class="card mb-3" method="get" action="{{ url_for('admin.words') }}">
+      <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-8">
+            <label class="form-label small mb-1" for="q">词条搜索</label>
+            <input class="form-control form-control-sm" id="q" name="q" value="{{ keyword }}">
+          </div>
+          <div class="col-4">
+            <button class="btn btn-primary btn-sm" type="submit">搜索</button>
+          </div>
+        </div>
+      </div>
+    </form>
+
+    <p class="small text-secondary">共 {{ page.total }} 条</p>
+
+    {% if page.items %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle bg-white">
+          <thead><tr><th>ID</th><th>词条</th><th>级别</th><th>分类</th><th>状态</th><th></th></tr></thead>
+          <tbody>
+            {% for item in page.items %}
+              <tr>
+                <td class="text-secondary">{{ item.id }}</td>
+                <td>{{ item.word }}</td>
+                <td>
+                  <span class="status-badge text-bg-{{ 'danger' if item.level == 'block' else 'warning' }}">
+                    {{ '直接拦截' if item.level == 'block' else '转人工审核' }}
+                  </span>
+                </td>
+                <td class="small text-secondary">{{ item.category }}</td>
+                <td>
+                  <span class="status-badge text-bg-{{ 'success' if item.is_enabled else 'secondary' }}">
+                    {{ '启用' if item.is_enabled else '停用' }}
+                  </span>
+                </td>
+                <td>
+                  <div class="d-flex gap-1">
+                    <form method="post" class="m-0"
+                          action="{{ url_for('admin.word_toggle', word_id=item.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn btn-sm btn-outline-secondary" type="submit">
+                        {{ '停用' if item.is_enabled else '启用' }}
+                      </button>
+                    </form>
+                    <form method="post" class="m-0"
+                          action="{{ url_for('admin.word_delete', word_id=item.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn btn-sm btn-outline-danger" type="submit"
+                              data-confirm="删除词条「{{ item.word }}」？">删除</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {{ render_pagination(page, 'admin.words', {'q': keyword}) }}
+    {% else %}
+      <div class="card">
+        <div class="empty-state">
+          <i class="bi bi-filter-square fs-1 d-block mb-2"></i>
+          <p class="mb-0 fw-semibold">没有匹配的词条</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">新增词条</div>
+      <div class="card-body">
+        <form method="post">
+          {{ form.hidden_tag() }}
+          {{ render_field(form.word) }}
+          {{ render_field(form.level) }}
+          {{ render_field(form.category) }}
+          <div class="form-check mb-3">
+            {{ form.is_enabled(class="form-check-input") }}
+            <label class="form-check-label" for="{{ form.is_enabled.id }}">{{ form.is_enabled.label.text }}</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">添加</button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          词条唯一。变更后对<strong>新提交</strong>的内容立即生效（服务层每次都读库）。
+          “直接拦截”会阻止提交，“转人工审核”会让内容进入待审核队列。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

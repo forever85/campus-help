@@ -98,3 +98,50 @@ body {
   text-align: center;
   color: #6b7280;
 }
+
+/* ---- 管理后台 ---- */
+.admin-sidebar {
+  width: 220px;
+  flex: 0 0 220px;
+  min-height: 100vh;
+}
+
+@media (max-width: 991.98px) {
+  .admin-sidebar {
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: auto;
+  }
+}
+
+.admin-sidebar .nav-link {
+  min-height: 38px;
+  padding: .35rem .5rem;
+  border-radius: 6px;
+  color: #374151;
+}
+
+.admin-sidebar .nav-link:hover { background-color: #f3f4f6; }
+.admin-sidebar .nav-link.active {
+  background-color: rgba(15, 118, 110, .1);
+  color: var(--campus-primary);
+  font-weight: 600;
+}
+
+/* 后台表格：小屏横向滚动 */
+.table-responsive { -webkit-overflow-scrolling: touch; }
+
+/* 看板趋势条 */
+.trend-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 72px;
+}
+.trend-bar .bar {
+  flex: 1;
+  background-color: var(--campus-primary);
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+.trend-bar .bar.zero { background-color: #e5e7eb; }

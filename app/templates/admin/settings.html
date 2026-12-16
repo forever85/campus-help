@@ -1,0 +1,108 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field %}
+
+{% block page_title %}系统设置{% endblock %}
+{% block heading %}系统设置{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form method="post">
+      {{ form.hidden_tag() }}
+
+      <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold">站点与开关</div>
+        <div class="card-body">
+          {{ render_field(form.site_name) }}
+          <div class="row">
+            <div class="col-md-6">
+              <div class="form-check mb-2">
+                {{ form.audit_enabled(class="form-check-input") }}
+                <label class="form-check-label" for="{{ form.audit_enabled.id }}">
+                  {{ form.audit_enabled.label.text }}
+                </label>
+                <div class="small text-secondary">
+                  关闭后新内容直接上架（仅限教学演示）。命中低风险敏感词的内容仍会转人工审核。
+                </div>
+              </div>
+              <div class="form-check mb-2">
+                {{ form.allow_register(class="form-check-input") }}
+                <label class="form-check-label" for="{{ form.allow_register.id }}">
+                  {{ form.allow_register.label.text }}
+                </label>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check mb-2">
+                {{ form.announcement_enabled(class="form-check-input") }}
+                <label class="form-check-label" for="{{ form.announcement_enabled.id }}">
+                  {{ form.announcement_enabled.label.text }}
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                {{ form.sensitive_filter_enabled(class="form-check-input") }}
+                <label class="form-check-label" for="{{ form.sensitive_filter_enabled.id }}">
+                  {{ form.sensitive_filter_enabled.label.text }}
+                </label>
+                <div class="small text-secondary">关闭后敏感词库不再生效，请谨慎操作。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold">业务规则</div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-md-6">{{ render_field(form.page_size) }}</div>
+            <div class="col-md-6">{{ render_field(form.max_daily_posts) }}</div>
+            <div class="col-md-6">{{ render_field(form.min_credit) }}</div>
+            <div class="col-md-6">{{ render_field(form.order_timeout_hours) }}</div>
+            <div class="col-md-6">{{ render_field(form.evaluation_window_days) }}</div>
+            <div class="col-md-6">{{ render_field(form.upload_max_mb) }}</div>
+          </div>
+          <p class="small text-secondary mb-0">
+            最低信用分低于门槛的用户不能发布与接单；每页条数会覆盖
+            <code>/services</code> 等列表页的默认分页大小。
+          </p>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold">图片与联系方式</div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-md-4">{{ render_field(form.max_images_service) }}</div>
+            <div class="col-md-4">{{ render_field(form.max_images_goods) }}</div>
+            <div class="col-md-4">{{ render_field(form.max_images_task) }}</div>
+          </div>
+          {{ render_field(form.contact_visibility) }}
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary"
+              data-confirm="确认保存系统设置？修改会记入操作日志。">保存设置</button>
+    </form>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">当前库中的全部设置项</div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush small">
+          {% for key, value in all_settings.items() %}
+            <li class="list-group-item d-flex justify-content-between gap-2">
+              <code class="text-secondary">{{ key }}</code>
+              <span>{{ value }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div class="card-footer bg-white small text-secondary">
+        配置存在 <code>system_settings</code> 表，代码里不硬编码（FR-K08）。
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

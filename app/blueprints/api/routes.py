@@ -10,7 +10,7 @@ from flask_login import current_user
 from app.blueprints.api import api_bp
 from app.services import catalog_service, order_service
 from app.utils.errors import ValidationError
-from app.utils.permissions import login_required
+from app.utils.permissions import admin_required, login_required
 from app.utils.response import ok
 
 
@@ -127,3 +127,116 @@ def _parse_datetime(raw) -> datetime | None:
         except ValueError:
             continue
     raise ValidationError("时间格式不正确")
+
+
+# ------------------------------------------------------------
+# 后台接口（SRS 8.3）
+# ------------------------------------------------------------
+@api_bp.route("/api/admin/audits/<biz_type>/<int:content_id>", methods=["POST"])
+@admin_required
+def admin_audit(biz_type: str, content_id: int):
+    """审核通过／驳回／下架。目标状态由服务端决定（BR-15）。"""
+    from app.services import moderation_service
+
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    action = (payload.get("action") or "").strip()
+    reason = (payload.get("reason") or "").strip()
+
+    if action == "approve":
+        moderation_service.approve(biz_type, content_id, current_user.id, reason or None)
+    elif action == "reject":
+        moderation_service.reject(biz_type, content_id, current_user.id, reason)
+    elif action == "offline":
+        moderation_service.force_offline(biz_type, content_id, current_user.id, reason)
+    elif action == "restore":
+        moderation_service.restore(biz_type, content_id, current_user.id, reason or None)
+    elif action == "delete":
+        moderation_service.delete_content(biz_type, content_id, current_user.id, reason)
+    else:
+        raise ValidationError("未知的审核动作")
+
+    return ok({"biz_type": biz_type, "id": content_id, "action": action})
+
+
+@api_bp.route("/api/admin/users/<int:user_id>/status", methods=["POST"])
+@admin_required
+def admin_user_status(user_id: int):
+    """禁言／封禁／解封。"""
+    from app.extensions import db
+    from app.models import User
+    from app.services import admin_user_service
+
+    user = db.session.get(User, user_id)
+    if user is None:
+        raise ValidationError("用户不存在")
+
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    admin_user_service.set_user_status(
+        user,
+        (payload.get("status") or "").strip(),
+        current_user.id,
+        (payload.get("reason") or "").strip(),
+    )
+    return ok({"id": user.id, "status": user.status})
+
+
+@api_bp.route("/api/admin/users/<int:user_id>/credit", methods=["POST"])
+@admin_required
+def admin_user_credit(user_id: int):
+    """调整信用分。"""
+    from app.extensions import db
+    from app.models import User
+    from app.services import admin_user_service
+
+    user = db.session.get(User, user_id)
+    if user is None:
+        raise ValidationError("用户不存在")
+
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    try:
+        change = int(payload.get("change"))
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("变动值不合法") from exc
+
+    admin_user_service.adjust_credit(
+        user, change, current_user.id, (payload.get("reason") or "").strip()
+    )
+    return ok({"id": user.id, "credit_score": user.credit_score})
+
+
+@api_bp.route("/api/admin/reports/<int:report_id>/handle", methods=["POST"])
+@admin_required
+def admin_report_handle(report_id: int):
+    """处理举报。"""
+    from app.extensions import db
+    from app.models import Report
+    from app.services import report_service
+
+    report = db.session.get(Report, report_id)
+    if report is None:
+        raise ValidationError("举报不存在")
+
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    report_service.handle(
+        report,
+        (payload.get("action") or "").strip(),
+        current_user.id,
+        (payload.get("note") or "").strip(),
+    )
+    return ok({"id": report.id, "status": report.status})
+
+
+@api_bp.route("/api/admin/stats")
+@admin_required
+def admin_stats():
+    """看板数据（FR-K02）。"""
+    from app.services import admin_stats_service
+
+    return ok(
+        {
+            "overview": admin_stats_service.overview(),
+            "pending": admin_stats_service.pending_breakdown(),
+            "user_trend": admin_stats_service.user_trend(),
+            "order_trend": admin_stats_service.order_trend(),
+        }
+    )

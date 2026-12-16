@@ -1,0 +1,195 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field %}
+
+{% block page_title %}用户 {{ user.nickname }}{% endblock %}
+{% block heading %}用户详情 · {{ user.nickname }}{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    {# ---- 资料 ---- #}
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">账号资料</div>
+      <div class="card-body">
+        <dl class="row small mb-0">
+          <dt class="col-sm-3">用户 ID</dt><dd class="col-sm-9">{{ user.id }}</dd>
+          <dt class="col-sm-3">学号</dt><dd class="col-sm-9"><code>{{ user.student_no }}</code></dd>
+          <dt class="col-sm-3">昵称</dt><dd class="col-sm-9">{{ user.nickname }}</dd>
+          <dt class="col-sm-3">邮箱</dt><dd class="col-sm-9">{{ user.email or '未填写' }}</dd>
+          <dt class="col-sm-3">学院 / 专业 / 年级</dt>
+          <dd class="col-sm-9">
+            {{ user.college or '—' }} / {{ user.major or '—' }} / {{ user.grade or '—' }}
+          </dd>
+          <dt class="col-sm-3">角色</dt><dd class="col-sm-9">{{ user.role }}</dd>
+          <dt class="col-sm-3">账号状态</dt>
+          <dd class="col-sm-9">
+            <span class="status-badge text-bg-{{ 'danger' if user.status == 'banned' else 'warning' if user.status == 'muted' else 'light' }}">
+              {{ status_labels.get(user.status, user.status) }}
+            </span>
+          </dd>
+          <dt class="col-sm-3">信用分</dt>
+          <dd class="col-sm-9">{{ user.credit_score }}（{{ credit_level(user.credit_score) }}）</dd>
+          <dt class="col-sm-3">注册时间</dt><dd class="col-sm-9">{{ user.created_at | dt }}</dd>
+          <dt class="col-sm-3">最近登录</dt><dd class="col-sm-9">{{ user.last_login_at | dt or '从未登录' }}</dd>
+          <dt class="col-sm-3">联系方式</dt>
+          <dd class="col-sm-9">
+            {# 4.4：管理员在纠纷处理时可见 #}
+            微信 {{ user.contact_wechat or '—' }} /
+            QQ {{ user.contact_qq or '—' }} /
+            手机 {{ user.contact_phone or '—' }}
+          </dd>
+        </dl>
+      </div>
+    </div>
+
+    {# ---- 发布 ---- #}
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">发布内容</div>
+      <div class="card-body">
+        <div class="row text-center g-3">
+          <div class="col-4">
+            <div class="fs-5 fw-bold text-primary">{{ overview.published.service }}</div>
+            <div class="small text-secondary">技能服务</div>
+          </div>
+          <div class="col-4">
+            <div class="fs-5 fw-bold text-primary">{{ overview.published.goods }}</div>
+            <div class="small text-secondary">二手商品</div>
+          </div>
+          <div class="col-4">
+            <div class="fs-5 fw-bold text-primary">{{ overview.published.task }}</div>
+            <div class="small text-secondary">悬赏任务</div>
+          </div>
+        </div>
+        <p class="small text-secondary mt-3 mb-0">
+          <a href="{{ url_for('admin.contents', type='service', q=user.nickname) }}">在内容管理里查看</a>
+        </p>
+      </div>
+    </div>
+
+    {# ---- 订单 ---- #}
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">最近订单（{{ overview.orders | length }}）</div>
+      <div class="card-body p-0">
+        {% if overview.orders %}
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead><tr><th>订单号</th><th>类型</th><th>标题</th><th>状态</th><th>时间</th></tr></thead>
+              <tbody>
+                {% for order in overview.orders %}
+                  <tr>
+                    <td><code class="small">{{ order.order_no }}</code></td>
+                    <td class="small">{{ order.biz_type }}</td>
+                    <td class="small">{{ order.title_snapshot | truncate(24) }}</td>
+                    <td class="small">{{ order.status }}</td>
+                    <td class="small text-secondary">{{ order.created_at | dt('%m-%d %H:%M') }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="small text-secondary p-3 mb-0">暂无订单记录。</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- 举报与被举报 ---- #}
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">针对该用户的举报（{{ overview.reports_against | length }}）</div>
+      <div class="card-body p-0">
+        {% if overview.reports_against %}
+          <ul class="list-group list-group-flush small">
+            {% for report in overview.reports_against %}
+              <li class="list-group-item">
+                <div class="d-flex justify-content-between">
+                  <span>{{ report.reason_type }} · {{ report.status }}</span>
+                  <span class="text-secondary">{{ report.created_at | dt('%m-%d %H:%M') }}</span>
+                </div>
+                <div class="text-secondary">{{ report.description | truncate(80) }}</div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small text-secondary p-3 mb-0">没有被举报记录。</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- 信用分明细 ---- #}
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">信用分明细（最近 30 条）</div>
+      <div class="card-body p-0">
+        {% if overview.credit_logs %}
+          <ul class="list-group list-group-flush small">
+            {% for log in overview.credit_logs %}
+              <li class="list-group-item d-flex justify-content-between">
+                <span>
+                  <span class="{{ 'text-success' if log.change > 0 else 'text-danger' }}">
+                    {{ '+' if log.change > 0 }}{{ log.change }}
+                  </span>
+                  → {{ log.balance_after }}
+                  <span class="text-secondary">· {{ log.reason_type }} · {{ log.reason or '' }}</span>
+                </span>
+                <span class="text-secondary">{{ log.created_at | dt('%m-%d %H:%M') }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small text-secondary p-3 mb-0">没有信用分变动记录。</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ---- 操作区 ---- #}
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">账号状态（FR-A09）</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('admin.user_status', user_id=user.id) }}">
+          {{ status_form.hidden_tag() }}
+          {{ render_field(status_form.status) }}
+          {{ render_field(status_form.reason) }}
+          <button type="submit" class="btn btn-warning w-100"
+                  data-confirm="确认修改该用户的账号状态？封禁会同时下架其全部内容。">
+            执行
+          </button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          封禁会强制下架该用户的全部内容，并让已登录的会话立即失效。
+        </p>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">调整信用分</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('admin.user_credit', user_id=user.id) }}">
+          {{ credit_form.hidden_tag() }}
+          {{ render_field(credit_form.change) }}
+          {{ render_field(credit_form.reason) }}
+          <button type="submit" class="btn btn-primary w-100">调整</button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          正数加分、负数扣分，结果会夹在 0—150 之间，并记入信用分明细。
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">重置密码</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('admin.user_reset_password', user_id=user.id) }}">
+          {{ reset_form.hidden_tag() }}
+          {{ render_field(reset_form.reason) }}
+          <button type="submit" class="btn btn-outline-danger w-100"
+                  data-confirm="将生成一个随机临时密码，确认重置？">生成临时密码</button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          本项目没有邮件服务，密码重置后需要你当面或站内私信告知用户。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

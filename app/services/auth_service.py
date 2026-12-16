@@ -26,6 +26,10 @@ LOCK_THRESHOLD = 5
 LOCK_MINUTES = 15
 IP_LIMIT_PER_MINUTE = 10
 
+# seed.sql 里种子管理员的初始密码。用它登录即视为“首次登录”，
+# 后台会强制要求先改密码（FR-K01）。
+SEED_ADMIN_PASSWORD = "Admin@123456"
+
 
 class AuthFailed(Exception):
     """登录失败。提示文案对外统一为“账号或密码错误”。"""
@@ -41,6 +45,11 @@ def hash_password(password: str) -> str:
 
 def verify_password(password_hash: str, password: str) -> bool:
     return check_password_hash(password_hash, password)
+
+
+def is_seed_password(password: str) -> bool:
+    """用户是不是还在用种子初始密码（FR-K01 的判定依据）。"""
+    return password == SEED_ADMIN_PASSWORD
 
 
 # ------------------------------------------------------------

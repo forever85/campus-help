@@ -1,0 +1,85 @@
+{% extends "admin/base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}操作日志{% endblock %}
+{% block heading %}操作日志{% endblock %}
+
+{% block content %}
+<form class="card mb-3" method="get" action="{{ url_for('admin.logs') }}">
+  <div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="action">动作</label>
+        <select class="form-select form-select-sm" id="action" name="action">
+          <option value="">全部动作</option>
+          {% for value in actions %}
+            <option value="{{ value }}" {{ 'selected' if action == value }}>{{ value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="target_type">对象类型</label>
+        <select class="form-select form-select-sm" id="target_type" name="target_type">
+          <option value="">全部类型</option>
+          {% for value in ['service', 'goods', 'task', 'user', 'report', 'category',
+                           'campus', 'sensitive_word', 'announcement', 'system_setting'] %}
+            <option value="{{ value }}" {{ 'selected' if target_type == value }}>{{ value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="admin_id">操作人 ID</label>
+        <input class="form-control form-control-sm" id="admin_id" name="admin_id"
+               value="{{ admin_id }}" inputmode="numeric">
+      </div>
+      <div class="col-6 col-md-3">
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin.logs') }}">重置</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<p class="small text-secondary">
+  共 {{ page.total }} 条。日志只读，不支持修改或删除（FR-J07 / FR-K09）。
+</p>
+
+{% if page.items %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle bg-white">
+      <thead>
+        <tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th><th>IP</th></tr>
+      </thead>
+      <tbody>
+        {% for log in page.items %}
+          <tr>
+            <td class="small text-secondary text-nowrap">{{ log.created_at | dt('%Y-%m-%d %H:%M:%S') }}</td>
+            <td class="small">
+              {{ admin_names.get(log.admin_id, '—') }}
+              {% if log.admin_id %}<span class="text-secondary">#{{ log.admin_id }}</span>{% endif %}
+            </td>
+            <td><code class="small">{{ log.action }}</code></td>
+            <td class="small text-secondary">
+              {% if log.target_type %}{{ log.target_type }}#{{ log.target_id }}{% else %}—{% endif %}
+            </td>
+            <td class="small text-secondary" style="max-width:360px;word-break:break-all;">
+              {{ log.detail | truncate(120) if log.detail else '—' }}
+            </td>
+            <td class="small text-secondary">{{ log.ip or '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {{ render_pagination(page, 'admin.logs',
+                       {'action': action, 'target_type': target_type, 'admin_id': admin_id}) }}
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-journal-text fs-1 d-block mb-2"></i>
+      <p class="mb-0 fw-semibold">没有操作记录</p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

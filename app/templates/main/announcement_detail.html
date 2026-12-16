@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block page_title %}{{ item.title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <nav aria-label="面包屑" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{{ url_for('main.announcements') }}">公告</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ item.title | truncate(20) }}</li>
+      </ol>
+    </nav>
+
+    <div class="card">
+      <div class="card-body">
+        <h1 class="h4 mb-2">
+          {% if item.is_top %}<span class="status-badge text-bg-warning me-1">置顶</span>{% endif %}
+          {{ item.title }}
+        </h1>
+        <p class="small text-secondary">
+          发布于 {{ item.published_at | dt('%Y-%m-%d %H:%M') }}
+        </p>
+        <hr>
+        <div style="white-space: pre-wrap;">{{ item.content }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

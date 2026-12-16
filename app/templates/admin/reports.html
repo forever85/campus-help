@@ -1,0 +1,91 @@
+{% extends "admin/base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}举报处理{% endblock %}
+{% block heading %}举报处理{% endblock %}
+
+{% block content %}
+<ul class="nav nav-pills mb-3 small">
+  {% for value, label in [('pending', '待处理'), ('processing', '处理中'),
+                          ('resolved', '已处理'), ('rejected', '已驳回'), ('', '全部')] %}
+    <li class="nav-item">
+      <a class="nav-link {{ 'active' if status == value }}"
+         href="{{ url_for('admin.reports', status=value) }}">{{ label }}</a>
+    </li>
+  {% endfor %}
+</ul>
+
+<p class="small text-secondary">共 {{ page.total }} 条</p>
+
+{% if page.items %}
+  <div class="row g-3">
+    {% for report in page.items %}
+      <div class="col-12 col-xl-6">
+        <div class="card h-100">
+          <div class="card-header bg-white d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-semibold">
+                举报 {{ report.target_type }} #{{ report.target_id }}
+              </div>
+              <div class="small text-secondary">
+                举报人 {{ reporter_names.get(report.reporter_id, '（已注销）') }}
+                · {{ report.created_at | dt('%Y-%m-%d %H:%M') }}
+              </div>
+            </div>
+            <span class="status-badge text-bg-{{ 'warning' if report.status == 'pending' else 'info' if report.status == 'processing' else 'success' if report.status == 'resolved' else 'light' }}">
+              {% if report.status == 'pending' %}待处理
+              {% elif report.status == 'processing' %}处理中
+              {% elif report.status == 'resolved' %}已处理
+              {% else %}已驳回{% endif %}
+            </span>
+          </div>
+          <div class="card-body">
+            <p class="small mb-2">
+              <span class="badge text-bg-light">{{ report.reason_type }}</span>
+            </p>
+            <p class="small mb-3" style="white-space: pre-wrap;">{{ report.description }}</p>
+
+            {% if report.handle_note %}
+              <p class="small text-secondary mb-3">处理说明：{{ report.handle_note }}</p>
+            {% endif %}
+
+            {% if report.status in ('pending', 'processing') %}
+              <form method="post"
+                    action="{{ url_for('admin.report_handle', report_id=report.id) }}"
+                    class="row g-2 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-12">
+                  <label class="form-label small mb-1" for="note{{ report.id }}">处理说明</label>
+                  <textarea class="form-control form-control-sm" id="note{{ report.id }}"
+                            name="note" rows="2" maxlength="500"></textarea>
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2">
+                  {% if report.status == 'pending' %}
+                    <button class="btn btn-sm btn-outline-primary" type="submit"
+                            name="action" value="start">受理</button>
+                  {% endif %}
+                  <button class="btn btn-sm btn-primary" type="submit"
+                          name="action" value="resolve"
+                          data-confirm="确认这条举报成立并处理完成？">处理完成</button>
+                  <button class="btn btn-sm btn-outline-secondary" type="submit"
+                          name="action" value="reject">驳回举报</button>
+                </div>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {{ render_pagination(page, 'admin.reports', {'status': status}) }}
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-flag fs-1 d-block mb-2"></i>
+      <p class="mb-1 fw-semibold">没有举报记录</p>
+      <p class="small mb-0">用户提交的举报会出现在这里。</p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

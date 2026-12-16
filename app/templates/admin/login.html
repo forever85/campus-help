@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field, error_alert %}
+
+{% block page_title %}管理员登录{% endblock %}
+
+{% block public_content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 col-lg-4">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-shield-lock me-1 text-primary"></i>{{ site_name }} · 后台登录
+      </div>
+      <div class="card-body">
+        {{ error_alert(error) }}
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          {{ render_field(form.identifier, autocomplete="username") }}
+          {{ render_field(form.password, autocomplete="current-password") }}
+          <button type="submit" class="btn btn-primary w-100">登录后台</button>
+        </form>
+      </div>
+      <div class="card-footer bg-white small text-secondary">
+        这里是管理员专用入口。普通账号请使用
+        <a href="{{ url_for('auth.login') }}">普通登录</a>。
+        种子管理员首次登录会被要求先修改初始密码。
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

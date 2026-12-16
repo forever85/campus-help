@@ -41,6 +41,7 @@ def change_password():
         flash(exc.message, "error")
         return redirect(url_for("users.profile"))
 
+    session_service.clear_password_change_required()
     session_service.clear_login()
     flash("密码已修改，请使用新密码重新登录", "success")
     return redirect(url_for("auth.login"))

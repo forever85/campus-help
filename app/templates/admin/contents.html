@@ -1,0 +1,123 @@
+{% extends "admin/base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}内容管理{% endblock %}
+{% block heading %}内容管理{% endblock %}
+
+{% block content %}
+<ul class="nav nav-pills mb-3 small">
+  {% for key, name in biz_labels.items() %}
+    <li class="nav-item">
+      <a class="nav-link {{ 'active' if biz_type == key }}"
+         href="{{ url_for('admin.contents', type=key, status=status, q=keyword) }}">{{ name }}</a>
+    </li>
+  {% endfor %}
+</ul>
+
+<form class="card mb-3" method="get" action="{{ url_for('admin.contents') }}">
+  <div class="card-body py-3">
+    <input type="hidden" name="type" value="{{ biz_type }}">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="status">状态</label>
+        <select class="form-select form-select-sm" id="status" name="status">
+          <option value="">全部状态</option>
+          {% for value, label in status_filters %}
+            <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-4">
+        <label class="form-label small mb-1" for="q">标题关键词</label>
+        <input class="form-control form-control-sm" id="q" name="q" value="{{ keyword }}">
+      </div>
+      <div class="col-12 col-md-auto">
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary btn-sm"
+           href="{{ url_for('admin.contents', type=biz_type) }}">重置</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<p class="small text-secondary">共 {{ page.total }} 条</p>
+
+{% if page.items %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle bg-white">
+      <thead>
+        <tr>
+          <th>ID</th><th>标题</th><th>状态</th><th>浏览量</th>
+          <th>发布时间</th><th style="width:320px;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in page.items %}
+          <tr>
+            <td class="text-secondary">{{ item.id }}</td>
+            <td>
+              {{ item.title }}
+              {% if item.reject_reason %}
+                <div class="small text-danger">驳回理由：{{ item.reject_reason }}</div>
+              {% endif %}
+            </td>
+            <td><span class="status-badge text-bg-light">{{ status_labels.get(item.status, item.status) }}</span></td>
+            <td class="text-secondary">{{ item.view_count }}</td>
+            <td class="small text-secondary">{{ item.created_at | dt('%Y-%m-%d %H:%M') }}</td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                {% if item.status == 'pending' %}
+                  <form method="post" class="m-0"
+                        action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='approve') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="reason" value="后台内容管理页通过">
+                    <button class="btn btn-sm btn-outline-primary" type="submit">通过</button>
+                  </form>
+                {% endif %}
+
+                {% if item.status in ('online', 'on_sale', 'open') %}
+                  <form method="post" class="m-0"
+                        action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='offline') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="reason" value="后台内容管理页强制下架">
+                    <button class="btn btn-sm btn-outline-warning" type="submit"
+                            data-confirm="确认强制下架「{{ item.title }}」？">强制下架</button>
+                  </form>
+                {% endif %}
+
+                {% if item.status in ('offline', 'rejected') %}
+                  <form method="post" class="m-0"
+                        action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='restore') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="reason" value="后台内容管理页恢复">
+                    <button class="btn btn-sm btn-outline-success" type="submit">恢复上架</button>
+                  </form>
+                {% endif %}
+
+                {% if item.status != 'deleted' %}
+                  <form method="post" class="m-0"
+                        action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='delete') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="reason" value="后台内容管理页删除">
+                    <button class="btn btn-sm btn-outline-danger" type="submit"
+                            data-confirm="删除后前台不可见（软删除），确认？">删除</button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {{ render_pagination(page, 'admin.contents', {'type': biz_type, 'status': status, 'q': keyword}) }}
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+      <p class="mb-0 fw-semibold">没有符合条件的内容</p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

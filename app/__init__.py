@@ -86,15 +86,21 @@ def _init_extensions(app: Flask) -> None:
 
     @login_manager.unauthorized_handler
     def unauthorized():
-        """未登录访问受保护页面：跳登录页并带上来源地址，登录后跳回。"""
+        """未登录访问受保护页面：跳登录页并带上来源地址，登录后跳回。
+
+        后台走独立登录入口（FR-K01 / Q14），不跟普通用户共用登录页。
+        """
         if request.path.startswith("/api/"):
             return jsonify(build(40101, "请先登录")), 401
         from flask import redirect, url_for
 
+        if request.path.startswith("/admin"):
+            return redirect(url_for("admin.login", next=request.full_path))
         return redirect(url_for("auth.login", next=request.full_path))
 
 
 def _register_blueprints(app: Flask) -> None:
+    from app.blueprints.admin.routes import admin_bp
     from app.blueprints.api.routes import api_bp
     from app.blueprints.auth.routes import auth_bp
     from app.blueprints.goods.routes import goods_bp
@@ -114,6 +120,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(services_bp)
     app.register_blueprint(goods_bp)
     app.register_blueprint(tasks_bp)
+    app.register_blueprint(admin_bp)
 
     @app.before_request
     def enforce_session_lifetime():
@@ -121,6 +128,36 @@ def _register_blueprints(app: Flask) -> None:
         from app.services import session_service
 
         session_service.enforce_lifetime()
+
+    @app.before_request
+    def enforce_account_status():
+        """4.5：封禁用户的会话立即失效。"""
+        from app.services import session_service
+
+        session_service.enforce_account_status()
+
+    @app.before_request
+    def force_admin_password_change():
+        """FR-K01：种子管理员首次登录强制修改密码。"""
+        from flask import redirect, url_for
+        from flask_login import current_user
+
+        from app.services import session_service
+
+        if not current_user.is_authenticated:
+            return None
+        if not session_service.is_password_change_required():
+            return None
+
+        allowed = {
+            "users.profile",
+            "users.change_password",
+            "auth.logout",
+            "static",
+        }
+        if request.endpoint in allowed or request.endpoint is None:
+            return None
+        return redirect(url_for("users.profile"))
 
     @app.route("/uploads/<path:filename>")
     def uploaded_file(filename: str):

@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from flask import g
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -66,7 +67,53 @@ def app(tmp_path):
 
 @pytest.fixture()
 def client(app):
-    return app.test_client()
+    """默认客户端。**必须**也走 _IsolatedClient，否则它会缓存住第一个用户的身份。"""
+    return _IsolatedClient(app.test_client())
+
+
+class _IsolatedClient:
+    """包装 flask 测试客户端：每次请求前清掉 app 上下文级别的缓存。
+
+    为什么必须清：
+      * Flask-Login 0.6.3 的 ``_load_user`` 是**惰性**的——只有 ``g`` 里没有
+        ``_login_user`` 时才重新从 session 加载（见 flask_login.utils._get_user）。
+        夹具一直持有一个 app 上下文，于是第二个请求会直接复用第一个请求缓存的
+        用户身份，表现为“A 登录后 B 也变成 A”。
+      * SQLAlchemy 的 session 同理，会读到旧快照。
+
+    生产环境每个请求独立 push 一个 app 上下文，两者都不存在这个问题。
+    """
+
+    _METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "open")
+
+    def __init__(self, client):
+        self._client = client
+
+    def _fresh(self):
+        """清掉 app 上下文级别的缓存，让下一次请求看到最新状态。
+
+        只做 expire_all()，不做 session.remove()——remove() 会把测试里已经持有的
+        对象实例变成 detached，之后再访问属性就报 DetachedInstanceError。
+        expire_all() 只是把对象标记为过期，下次访问会重新查库，既有最新值又不会 detach。
+        """
+        db.session.expire_all()
+        g.pop("_login_user", None)
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+
+def _make_isolated_method(name):
+    def method(self, *args, **kwargs):
+        self._fresh()
+        return getattr(self._client, name)(*args, **kwargs)
+
+    method.__name__ = name
+    return method
+
+
+for _name in _IsolatedClient._METHODS:
+    setattr(_IsolatedClient, _name, _make_isolated_method(_name))
 
 
 @pytest.fixture()
@@ -84,7 +131,7 @@ def make_client(app):
     @contextmanager
     def _make(login_as: tuple[str, str] | None = None):
         with app.app_context():
-            isolated = app.test_client()
+            isolated = _IsolatedClient(app.test_client())
             if login_as:
                 isolated.post(
                     "/auth/login",

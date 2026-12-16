@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+{% from "components/content_card.html" import empty_state %}
+
+{% block page_title %}公告{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">平台公告</h1>
+
+{% if page.items %}
+  <div class="row g-3">
+    {% for item in page.items %}
+      <div class="col-12">
+        <div class="card">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <h2 class="h6 mb-1">
+                {% if item.is_top %}<span class="status-badge text-bg-warning me-1">置顶</span>{% endif %}
+                <a class="text-decoration-none"
+                   href="{{ url_for('main.announcement_detail', announcement_id=item.id) }}">
+                  {{ item.title }}
+                </a>
+              </h2>
+              <span class="small text-secondary text-nowrap">
+                {{ item.published_at | dt('%Y-%m-%d') }}
+              </span>
+            </div>
+            <p class="small text-secondary mb-0">{{ item.content | truncate(120) }}</p>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  {{ render_pagination(page, 'main.announcements') }}
+{% else %}
+  <div class="card">
+    {{ empty_state('还没有公告', '管理员发布公告后会显示在这里。') }}
+  </div>
+{% endif %}
+{% endblock %}

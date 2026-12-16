@@ -94,6 +94,13 @@ def login():
                 auth_service.record_attempt(identifier, ip, True, user_agent)
                 auth_service.touch_login(user)
                 session_service.mark_login(user, remember=bool(form.remember.data))
+
+                # FR-K01：管理员还在用种子初始密码，强制先改密码
+                if auth_service.is_seed_password(form.password.data):
+                    session_service.mark_password_change_required()
+                    flash("首次登录请先修改初始密码", "warning")
+                    return redirect(url_for("users.profile"))
+
                 flash("登录成功", "success")
                 return redirect(_safe_next(request.args.get("next")))
 

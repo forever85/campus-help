@@ -1,0 +1,135 @@
+{% extends "admin/base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}内容审核{% endblock %}
+{% block heading %}内容审核{% endblock %}
+
+{% block content %}
+<ul class="nav nav-pills mb-3 small">
+  {% for key, name in biz_labels.items() %}
+    <li class="nav-item">
+      <a class="nav-link {{ 'active' if biz_type == key }}"
+         href="{{ url_for('admin.audits', type=key) }}">
+        {{ name }}
+        {% if pending[key] %}<span class="badge text-bg-danger ms-1">{{ pending[key] }}</span>{% endif %}
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+
+{% if page.items %}
+  <div class="row g-3">
+    {% for item in page.items %}
+      <div class="col-12 col-xl-6">
+        <div class="card h-100">
+          <div class="card-header bg-white d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <div class="fw-semibold">{{ item.title }}</div>
+              <div class="small text-secondary">
+                {{ item.created_at | dt('%Y-%m-%d %H:%M') }}
+                {% if biz_type == 'task' %}
+                  · 截止 {{ item.deadline | dt('%m-%d %H:%M') }}
+                  · 报酬 {{ item.reward_cents | yuan }} 元
+                {% else %}
+                  · 价格 {{ item.price_cents | yuan }} 元
+                {% endif %}
+                {% if report_counts.get(item.id) %}
+                  · <span class="text-danger">被举报 {{ report_counts[item.id] }} 次</span>
+                {% endif %}
+              </div>
+            </div>
+            <span class="status-badge text-bg-warning">待审核</span>
+          </div>
+
+          <div class="card-body">
+            <p class="small mb-3" style="white-space: pre-wrap;">{{ item.description | truncate(300) }}</p>
+
+            {% if images.get(item.id) %}
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                {% for image in images[item.id] %}
+                  <a href="{{ image.url }}" target="_blank" rel="noopener">
+                    <img src="{{ image.url }}" alt="内容图片"
+                         style="width:72px;height:72px;object-fit:cover;" class="rounded border">
+                  </a>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <dl class="row small mb-3">
+              {% if biz_type == 'service' %}
+                <dt class="col-4">服务方式</dt><dd class="col-8">{{ item.service_mode }}</dd>
+                <dt class="col-4">校区/地点</dt><dd class="col-8">{{ item.location or '—' }}</dd>
+              {% elif biz_type == 'goods' %}
+                <dt class="col-4">类型</dt>
+                <dd class="col-8">{{ '求购' if item.trade_type == 'buy' else '出售' }}</dd>
+                <dt class="col-4">成色</dt><dd class="col-8">{{ item.condition }}</dd>
+              {% else %}
+                <dt class="col-4">完成标准</dt><dd class="col-8">{{ item.finish_standard or '—' }}</dd>
+              {% endif %}
+            </dl>
+
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post"
+                    action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='approve') }}"
+                    class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="reason" value="审核通过">
+                <button type="submit" class="btn btn-sm btn-primary"
+                        data-confirm="确认通过「{{ item.title }}」？">通过</button>
+              </form>
+
+              <button type="button" class="btn btn-sm btn-outline-danger"
+                      data-bs-toggle="modal" data-bs-target="#rejectModal{{ item.id }}">驳回</button>
+
+              <form method="post"
+                    action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='delete') }}"
+                    class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="reason" value="审核阶段直接删除">
+                <button type="submit" class="btn btn-sm btn-outline-secondary"
+                        data-confirm="删除后前台不可见，确认删除？">删除</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# 驳回弹窗：必须填理由（SRS 6.2） #}
+      <div class="modal fade" id="rejectModal{{ item.id }}" tabindex="-1"
+           aria-labelledby="rejectModalLabel{{ item.id }}" aria-hidden="true">
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <form method="post"
+                  action="{{ url_for('admin.audit_action', biz_type=biz_type, content_id=item.id, action='reject') }}">
+              <div class="modal-header">
+                <h5 class="modal-title" id="rejectModalLabel{{ item.id }}">驳回「{{ item.title }}」</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+              </div>
+              <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label" for="reason{{ item.id }}">驳回理由（必填，会通知发布者）</label>
+                <textarea class="form-control" id="reason{{ item.id }}" name="reason"
+                          rows="3" maxlength="500" required></textarea>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-danger">确认驳回</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {{ render_pagination(page, 'admin.audits', {'type': biz_type}) }}
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-check2-circle fs-1 d-block mb-2 text-success"></i>
+      <p class="mb-1 fw-semibold">没有待审核的内容</p>
+      <p class="small mb-0">{{ biz_labels[biz_type] }} 的待审队列已经清空。</p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

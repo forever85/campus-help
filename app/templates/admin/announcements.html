@@ -1,0 +1,88 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}公告管理{% endblock %}
+{% block heading %}公告管理{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <p class="small text-secondary">共 {{ page.total }} 条</p>
+
+    {% if page.items %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle bg-white">
+          <thead><tr><th>标题</th><th>状态</th><th>置顶</th><th>发布时间</th><th></th></tr></thead>
+          <tbody>
+            {% for item in page.items %}
+              <tr>
+                <td>
+                  {{ item.title }}
+                  <div class="small text-secondary">{{ item.content | truncate(60) }}</div>
+                </td>
+                <td>
+                  <span class="status-badge text-bg-{{ 'success' if item.status == 'published' else 'secondary' }}">
+                    {% if item.status == 'published' %}已发布{% elif item.status == 'offline' %}已下线{% else %}草稿{% endif %}
+                  </span>
+                </td>
+                <td class="small">{{ '是' if item.is_top else '—' }}</td>
+                <td class="small text-secondary">{{ item.published_at | dt('%Y-%m-%d %H:%M') or '—' }}</td>
+                <td>
+                  <div class="d-flex gap-1">
+                    <form method="post" class="m-0"
+                          action="{{ url_for('admin.announcement_toggle', announcement_id=item.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn btn-sm btn-outline-secondary" type="submit">
+                        {{ '下线' if item.status == 'published' else '发布' }}
+                      </button>
+                    </form>
+                    <form method="post" class="m-0"
+                          action="{{ url_for('admin.announcement_delete', announcement_id=item.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn btn-sm btn-outline-danger" type="submit"
+                              data-confirm="删除公告「{{ item.title }}」？">删除</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {{ render_pagination(page, 'admin.announcements') }}
+    {% else %}
+      <div class="card">
+        <div class="empty-state">
+          <i class="bi bi-megaphone fs-1 d-block mb-2"></i>
+          <p class="mb-0 fw-semibold">还没有公告</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">发布公告</div>
+      <div class="card-body">
+        <form method="post">
+          {{ form.hidden_tag() }}
+          {{ render_field(form.title) }}
+          {{ render_field(form.content) }}
+          <div class="form-check mb-3">
+            {{ form.is_top(class="form-check-input") }}
+            <label class="form-check-label" for="{{ form.is_top.id }}">{{ form.is_top.label.text }}</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">发布</button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          发布后立即出现在首页公告条与
+          <a href="{{ url_for('main.announcements') }}">公告列表</a>。
+          置顶公告排在最前。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

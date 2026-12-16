@@ -94,3 +94,32 @@ def _count_tables() -> int:
         )
     ).scalar()
     return int(row or 0)
+
+
+@main_bp.route("/announcements")
+def announcements():
+    """公告列表。"""
+    from app.models import Announcement
+    from app.utils.pagination import paginate, read_page_args
+
+    from sqlalchemy import select
+
+    page, page_size = read_page_args()
+    core_stmt = select(Announcement).where(Announcement.status == "published").order_by(
+        Announcement.is_top.desc(), Announcement.published_at.desc()
+    )
+    page_obj = paginate(core_stmt, page=page, page_size=page_size)
+    return render_template("main/announcements.html", page=page_obj)
+
+
+@main_bp.route("/announcements/<int:announcement_id>")
+def announcement_detail(announcement_id: int):
+    """公告详情。只读已发布公告。"""
+    from app.models import Announcement
+
+    row = db.session.get(Announcement, announcement_id)
+    if row is None or row.status != "published":
+        from app.utils.errors import NotFound
+
+        raise NotFound("公告不存在或已下线")
+    return render_template("main/announcement_detail.html", item=row)

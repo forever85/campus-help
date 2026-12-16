@@ -48,6 +48,11 @@
 
       <div class="d-flex align-items-center gap-2">
         {% if current_user.is_authenticated %}
+          {% if current_user.is_admin %}
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.dashboard') }}">
+              管理后台
+            </a>
+          {% endif %}
           <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('users.profile') }}">
             {{ current_user.nickname }}
           </a>

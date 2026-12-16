@@ -1,0 +1,87 @@
+{% extends "admin/base.html" %}
+{% from "macros.html" import render_field %}
+
+{% block page_title %}分类管理{% endblock %}
+{% block heading %}分类管理{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    {% for biz_type, label in [('service', '技能服务'), ('goods', '二手商品'), ('task', '悬赏任务')] %}
+      <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold">{{ label }}</div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 align-middle">
+              <thead><tr><th>ID</th><th>名称</th><th>图标</th><th>排序</th><th>被使用</th><th>状态</th><th></th></tr></thead>
+              <tbody>
+                {% for item in items if item.biz_type == biz_type %}
+                  <tr>
+                    <td class="text-secondary">{{ item.id }}</td>
+                    <td>{{ item.name }}</td>
+                    <td class="small text-secondary">{{ item.icon or '—' }}</td>
+                    <td class="small">{{ item.sort_order }}</td>
+                    <td class="small">
+                      {% set count = usage.get(item.id, 0) %}
+                      {% if count %}
+                        {{ count }} 条
+                      {% else %}
+                        <span class="text-secondary">未使用</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <span class="status-badge text-bg-{{ 'success' if item.is_enabled else 'secondary' }}">
+                        {{ '启用' if item.is_enabled else '停用' }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="d-flex gap-1">
+                        <form method="post" class="m-0"
+                              action="{{ url_for('admin.category_toggle', category_id=item.id) }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button class="btn btn-sm btn-outline-secondary" type="submit">
+                            {{ '停用' if item.is_enabled else '启用' }}
+                          </button>
+                        </form>
+                        <form method="post" class="m-0"
+                              action="{{ url_for('admin.category_delete', category_id=item.id) }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button class="btn btn-sm btn-outline-danger" type="submit"
+                                  data-confirm="删除分类「{{ item.name }}」？已被使用的一律会被拒绝。">删除</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">新增分类</div>
+      <div class="card-body">
+        <form method="post">
+          {{ form.hidden_tag() }}
+          {{ render_field(form.name) }}
+          {{ render_field(form.biz_type) }}
+          {{ render_field(form.icon) }}
+          {{ render_field(form.sort_order) }}
+          <div class="form-check mb-3">
+            {{ form.is_enabled(class="form-check-input") }}
+            <label class="form-check-label" for="{{ form.is_enabled.id }}">{{ form.is_enabled.label.text }}</label>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">创建</button>
+        </form>
+        <p class="small text-secondary mt-2 mb-0">
+          同一业务下名称不能重复。已被内容使用的分类只能停用，不能删除（FR-K05）。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

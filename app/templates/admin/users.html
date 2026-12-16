@@ -1,0 +1,87 @@
+{% extends "admin/base.html" %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}用户管理{% endblock %}
+{% block heading %}用户管理{% endblock %}
+
+{% block content %}
+<form class="card mb-3" method="get" action="{{ url_for('admin.users') }}">
+  <div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label small mb-1" for="q">学号或昵称</label>
+        <input class="form-control form-control-sm" id="q" name="q" value="{{ keyword }}"
+               placeholder="支持模糊匹配">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="status">账号状态</label>
+        <select class="form-select form-select-sm" id="status" name="status">
+          <option value="">全部</option>
+          {% for value, label in status_labels.items() %}
+            <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="role">角色</label>
+        <select class="form-select form-select-sm" id="role" name="role">
+          <option value="">全部</option>
+          <option value="user" {{ 'selected' if role == 'user' }}>普通用户</option>
+          <option value="admin" {{ 'selected' if role == 'admin' }}>管理员</option>
+          <option value="auditor" {{ 'selected' if role == 'auditor' }}>审核员</option>
+          <option value="support" {{ 'selected' if role == 'support' }}>客服</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-auto">
+        <button class="btn btn-primary btn-sm" type="submit">搜索</button>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('admin.users') }}">重置</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<p class="small text-secondary">共 {{ page.total }} 位用户</p>
+
+{% if page.items %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle bg-white">
+      <thead>
+        <tr>
+          <th>ID</th><th>学号</th><th>昵称</th><th>学院</th>
+          <th>信用分</th><th>状态</th><th>注册时间</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in page.items %}
+          <tr>
+            <td class="text-secondary">{{ user.id }}</td>
+            <td><code>{{ user.student_no }}</code></td>
+            <td>{{ user.nickname }}</td>
+            <td class="small text-secondary">{{ user.college or '—' }}</td>
+            <td>{{ user.credit_score }}</td>
+            <td>
+              <span class="status-badge text-bg-{{ 'danger' if user.status == 'banned' else 'warning' if user.status == 'muted' else 'light' }}">
+                {{ status_labels.get(user.status, user.status) }}
+              </span>
+            </td>
+            <td class="small text-secondary">{{ user.created_at | dt('%Y-%m-%d') }}</td>
+            <td>
+              <a class="btn btn-sm btn-outline-primary"
+                 href="{{ url_for('admin.user_detail', user_id=user.id) }}">详情</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {{ render_pagination(page, 'admin.users', {'q': keyword, 'status': status, 'role': role}) }}
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-person-x fs-1 d-block mb-2"></i>
+      <p class="mb-0 fw-semibold">没有符合条件的用户</p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
