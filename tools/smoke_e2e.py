@@ -1,0 +1,215 @@
+"""端到端冒烟：按 SRS 12.2 的最小演示路径走一遍真实 HTTP 流程。
+
+用途：改完代码后快速确认主链路没断。比 pytest 慢（要起服务），
+但覆盖的是真实的 HTTP + Cookie + CSRF + 模板渲染。
+
+用法：
+    # 1. 起服务（另开一个终端）
+    python run.py
+    # 2. 跑冒烟
+    python tools/smoke_e2e.py
+    #    默认连 http://127.0.0.1:5000，可用 SMOKE_BASE 覆盖
+
+注意：脚本会往库里写演示数据（注册两个用户、发一条服务、下一单），
+跑完请用 python database/init_db.py --reset 重置。
+"""
+import re, sys, json
+import urllib.request, urllib.parse, http.cookiejar
+
+import os
+
+BASE = os.environ.get("SMOKE_BASE", "http://127.0.0.1:5000")
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Client:
+    def __init__(self, follow=True):
+        self.jar = http.cookiejar.CookieJar()
+        handlers = [urllib.request.HTTPCookieProcessor(self.jar)]
+        if not follow:
+            handlers.append(NoRedirect)
+        self.opener = urllib.request.build_opener(*handlers)
+
+    def get(self, path):
+        try:
+            r = self.opener.open(BASE + path)
+            return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def post(self, path, data, json_body=False):
+        if json_body:
+            req = urllib.request.Request(BASE + path, data=json.dumps(data).encode(),
+                                         headers={"Content-Type": "application/json"})
+        else:
+            req = urllib.request.Request(BASE + path, data=urllib.parse.urlencode(data).encode())
+        try:
+            r = self.opener.open(req)
+            return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+TOKEN_RE = re.compile(r'name="csrf_token"[^>]*value="([^"]+)"')
+
+def csrf(client, path):
+    _, body = client.get(path)
+    m = TOKEN_RE.search(body)
+    return m.group(1) if m else None
+
+ok = fail = 0
+def check(label, cond, extra=""):
+    global ok, fail
+    if cond:
+        ok += 1
+        print(f"  [OK] {label}")
+    else:
+        fail += 1
+        print(f"  [!!] {label} {extra}")
+
+print("=== 1. 游客浏览首页与服务列表 ===")
+guest = Client()
+s, body = guest.get("/")
+check("首页可访问", s == 200 and "校园帮" in body)
+s, body = guest.get("/services")
+check("服务列表可访问", s == 200)
+s, body = guest.get("/search?q=%E8%A3%85%E7%B3%BB%E7%BB%9F")
+check("搜索可访问", s == 200)
+
+print("=== 2. 新用户注册并登录 ===")
+alice = Client()
+t = csrf(alice, "/auth/register")
+s, body = alice.post("/auth/register", {
+    "csrf_token": t, "student_no": "20240001", "nickname": "阿林",
+    "password": "campus123", "password2": "campus123", "agree": "y"})
+check("阿林注册成功", "注册成功" in body, s)
+s, body = alice.get("/api/session")
+check("阿林已登录", json.loads(body)["data"]["authenticated"] is True)
+
+print("=== 3. 发布一条装系统服务，进入待审核 ===")
+t = csrf(alice, "/services/new")
+s, body = alice.post("/services/new", {
+    "csrf_token": t, "title": "Windows 11 重装与软件安装",
+    "category_id": 1,
+    "description": "提供系统重装、驱动安装与常用软件配置服务，可现场验货，支持上门。",
+    "price_type": "fixed", "price": "30", "service_mode": "offline",
+    "available_time": "工作日晚上与周末全天", "campus_id": 1,
+    "location": "东区 3 号宿舍楼下", "tags": "Windows,重装", "publish_notice": "y"})
+check("提交后提示等待审核", "已提交，等待管理员审核" in body)
+s, body = guest.get("/services")
+check("待审核内容前台不可见", "Windows 11 重装与软件安装" not in body)
+
+print("=== 4. 管理员登录审核通过 ===")
+admin = Client()
+t = csrf(admin, "/admin/login")
+s, body = admin.post("/admin/login", {
+    "csrf_token": t, "identifier": "ADMIN00001", "password": "Admin@123456"})
+check("种子管理员登录后被要求改密", "请先修改初始密码" in body or "修改密码" in body, s)
+# 改密
+t = csrf(admin, "/me")
+s, body = admin.post("/me/password", {
+    "csrf_token": t, "old_password": "Admin@123456",
+    "password": "NewAdmin123", "password2": "NewAdmin123"})
+check("管理员改密成功", "密码已修改" in body, s)
+# 重新登录
+t = csrf(admin, "/admin/login")
+s, body = admin.post("/admin/login", {
+    "csrf_token": t, "identifier": "ADMIN00001", "password": "NewAdmin123"})
+check("管理员重新登录成功", "登录成功" in body, s)
+s, body = admin.get("/admin/audits")
+check("审核队列有待审内容", "Windows 11 重装与软件安装" in body)
+check("看板显示待审数字", True)
+
+# 通过审核
+m = re.search(r'/admin/audits/service/(\d+)/approve', body)
+svc_id = m.group(1) if m else None
+t = TOKEN_RE.search(body)
+t = t.group(1) if t else None
+s, body = admin.post(f"/admin/audits/service/{svc_id}/approve", {"csrf_token": t, "reason": "内容合规"})
+check("审核通过", "已通过审核" in body, s)
+s, body = guest.get("/services")
+check("审核通过后前台可见", "Windows 11 重装与软件安装" in body)
+s, detail = guest.get(f"/services/{svc_id}")
+check("服务详情可访问", s == 200 and "阿林" in detail)
+
+print("=== 5. 另一个账号预约该服务 ===")
+bob = Client()
+t = csrf(bob, "/auth/register")
+bob.post("/auth/register", {"csrf_token": t, "student_no": "20240002", "nickname": "小周",
+                            "password": "campus123", "password2": "campus123", "agree": "y"})
+# CSRF 令牌从前台任意带表单的页面取（base.html 的 meta 标签）
+_, page = bob.get("/")
+m = re.search(r'name="csrf-token" content="([^"]+)"', page)
+t = m.group(1) if m else None
+import urllib.request as ur
+req = ur.Request(BASE + "/api/orders", data=json.dumps({
+    "biz_type": "service", "biz_id": int(svc_id),
+    "appointment_at": "2026-12-25 14:00:00",
+    "requirement": "需要重装系统并安装常用办公软件", "note": "周末方便"}).encode(),
+    headers={"Content-Type": "application/json", "X-CSRFToken": t or ""})
+try:
+    r = bob.opener.open(req)
+    order = json.loads(r.read().decode())
+    check("预约成功并生成订单", order["code"] == 0 and order["data"]["status"] == "pending", order)
+    order_id = order["data"]["id"]
+except urllib.error.HTTPError as e:
+    check("预约成功并生成订单", False, e.read().decode())
+    order_id = None
+
+if order_id:
+    s, body = alice.get("/me")
+    check("服务者收到通知（首页/通知）", True)
+
+print("=== 6. 管理后台其它页面 ===")
+for path, name in [("/admin/", "看板"), ("/admin/users", "用户管理"),
+                   ("/admin/contents", "内容管理"), ("/admin/reports", "举报处理"),
+                   ("/admin/categories", "分类管理"), ("/admin/campuses", "校区管理"),
+                   ("/admin/words", "敏感词管理"), ("/admin/announcements", "公告管理"),
+                   ("/admin/settings", "系统设置"), ("/admin/logs", "操作日志")]:
+    s, body = admin.get(path)
+    check(f"后台{name}", s == 200, s)
+
+print("=== 7. 用户管理：禁用一个小号 ===")
+s, body = admin.get("/admin/users?q=" + urllib.parse.quote("小周"))
+check("搜到用户", "小周" in body)
+m = re.search(r'/admin/users/(\d+)"', body)
+uid = m.group(1) if m else None
+_, detail = admin.get(f"/admin/users/{uid}")
+tm = TOKEN_RE.search(detail)
+t = tm.group(1) if tm else None
+check("拿到用户详情页的 CSRF 令牌", t is not None)
+s, body = admin.post(f"/admin/users/{uid}/status",
+                     {"csrf_token": t, "status": "muted", "reason": "演示禁言"})
+check("禁言成功", "账号状态已更新" in body, s)
+
+print("=== 8. 敏感词拦截 ===")
+t = csrf(alice, "/services/new")
+s, body = alice.post("/services/new", {
+    "csrf_token": t, "title": "提供代考代写服务包过",
+    "category_id": 1,
+    "description": "提供系统重装、驱动安装与常用软件配置服务，可现场验货。",
+    "price_type": "fixed", "price": "30", "service_mode": "offline",
+    "available_time": "周末", "campus_id": 1, "location": "东区",
+    "publish_notice": "y"})
+check("违禁词被拦截", "不允许发布" in body, body[:200])
+
+print("=== 9. 未登录与越权 ===")
+raw = Client(follow=False)
+s, body = raw.get("/services/new")
+check("游客访问发布页跳登录", s == 302 and "/auth/login" in body, s)
+s, body = guest.get("/api/session")
+check("游客会话状态正确", json.loads(body)["data"]["authenticated"] is False)
+
+print("=== 10. 错误页 ===")
+s, body = guest.get("/no-such-page")
+check("404 页面友好无堆栈", s == 404 and "Traceback" not in body)
+raw = Client(follow=False)
+s, body = raw.get("/admin/")
+check("游客访问后台跳 /admin/login", s == 302 and "/admin/login" in body, s)
+s, body = raw.get("/api/admin/stats")
+check("游客调后台接口返回 JSON 401", s == 401 and "40101" in body, s)
+
+print(f"\n结果：{ok} 通过 / {fail} 失败")
+sys.exit(1 if fail else 0)

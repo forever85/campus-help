@@ -35,8 +35,17 @@ python run.py                       # http://127.0.0.1:5000
 python database/check_schema.py          # 数据库结构与约束自检
 python tools/check_spec_consistency.py   # 需求文档 ↔ 数据库结构交叉校验
 python tools/check_models.py             # ORM 模型 ↔ 数据库结构逐列核对
-python -m pytest -q                      # 接口与业务测试
+python -m pytest -q                      # 接口与业务测试（196 个用例）
 ```
+
+端到端冒烟（需要先起服务，覆盖真实 HTTP + Cookie + CSRF + 模板渲染）：
+
+```bash
+python run.py &                          # 另开一个终端跑更清楚
+python tools/smoke_e2e.py                # 按 SRS 12.2 的演示路径走一遍
+```
+
+> 冒烟脚本会写入演示数据，跑完用 `python database/init_db.py --reset` 重置。
 
 后三个是本项目自建的护栏：**需求文档、schema.sql、ORM 模型三者必须严格对齐**，
 任何一层漂移都会在合并前被拦下。
