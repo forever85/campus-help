@@ -74,6 +74,22 @@ def _write_order_log(
     )
 
 
+def record_order_creation(
+    order: Order,
+    operator_id: int | None = None,
+    action: str = "create",
+    note: str | None = None,
+) -> Order:
+    """订单创建时的初始化：同步业务表状态并写第一条 order_logs。
+
+    创建不是“流转”，所以不经过状态机断言（pending -> pending 本来就非法）。
+    但 SRS 6.9 要求业务表状态与订单状态同时落地，所以同步步骤不能省。
+    """
+    _sync_content_status(order, order.status)
+    _write_order_log(order, None, order.status, operator_id, action, note)
+    return order
+
+
 def transition_order(
     order: Order,
     to_status: str,

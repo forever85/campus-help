@@ -11,7 +11,14 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h1 class="h4 mb-0">{{ titles[kind] }}</h1>
-  {# 发布入口在对应步骤（第 4/7/8 步）开放，这里先不放死链 #}
+  {% if kind == 'service' %}
+    {% if current_user.is_authenticated %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('services.publish') }}">发布服务</a>
+    {% else %}
+      <a class="btn btn-outline-primary btn-sm"
+         href="{{ url_for('auth.login', next=request.full_path) }}">发布服务</a>
+    {% endif %}
+  {% endif %}
 </div>
 
 {# 筛选条：条件全部走 URL 查询参数，刷新与翻页都能保留（SRS 9.2、FR-I02） #}

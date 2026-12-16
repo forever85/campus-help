@@ -101,12 +101,20 @@
       </div>
     </div>
 
-    {# 主操作区：第 4/7/8 步接上业务动作后启用 #}
+    {# 主操作区 #}
     <div class="card">
       <div class="card-body">
         <div class="d-flex flex-wrap gap-2">
           {% if kind == 'service' %}
-            <button class="btn btn-primary" disabled>预约服务</button>
+            {# FR-C06：未登录点击预约跳转登录并回跳 #}
+            {% if current_user.is_authenticated %}
+              <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bookingModal">
+                预约服务
+              </button>
+            {% else %}
+              <a class="btn btn-primary"
+                 href="{{ url_for('auth.login', next=request.full_path) }}">预约服务</a>
+            {% endif %}
           {% elif kind == 'goods' %}
             <button class="btn btn-primary" disabled>{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</button>
           {% else %}
@@ -116,9 +124,11 @@
           <button class="btn btn-outline-secondary" disabled>私信</button>
           <button class="btn btn-outline-danger" disabled>举报</button>
         </div>
-        <p class="small text-secondary mt-2 mb-0">
-          发布、预约、下单等写操作在第 4、6、7、8 步接入。
-        </p>
+        {% if kind == 'service' and current_user.is_authenticated %}
+          <p class="small text-secondary mt-2 mb-0">
+            预约后生成待确认订单，服务者确认后双方即可看到完整联系方式。
+          </p>
+        {% endif %}
       </div>
     </div>
   </div>
@@ -169,4 +179,78 @@
     </div>
   </div>
 </div>
+
+{# ---- 预约弹窗（FR-C06） ---- #}
+{% if kind == 'service' and current_user.is_authenticated %}
+<div class="modal fade" id="bookingModal" tabindex="-1" aria-labelledby="bookingModalLabel"
+     aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form class="modal-content" id="bookingForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="bookingModalLabel">预约「{{ item.title }}」</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="bookingAt">期望时间</label>
+            <input class="form-control" type="datetime-local" id="bookingAt"
+                   name="appointment_at" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="bookingRequirement">需求说明</label>
+            <textarea class="form-control" id="bookingRequirement" name="requirement"
+                      rows="3" maxlength="500" required
+                      placeholder="设备型号、遇到的问题、希望怎么解决"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="bookingNote">备注（可选）</label>
+            <textarea class="form-control" id="bookingNote" name="note"
+                      rows="2" maxlength="500"></textarea>
+          </div>
+          <div class="alert alert-danger d-none" data-booking-error></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">提交预约</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if kind == 'service' and current_user.is_authenticated %}
+<script>
+  (function () {
+    var form = document.getElementById('bookingForm');
+    if (!form) return;
+    var errorBox = form.querySelector('[data-booking-error]');
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      errorBox.classList.add('d-none');
+
+      var at = document.getElementById('bookingAt').value;
+      apiRequest('/api/orders', {
+        method: 'POST',
+        body: {
+          biz_type: 'service',
+          biz_id: {{ item.id }},
+          appointment_at: at ? at.replace('T', ' ') + ':00' : '',
+          requirement: document.getElementById('bookingRequirement').value,
+          note: document.getElementById('bookingNote').value
+        }
+      }).then(function (data) {
+        window.location.href = '/orders/' + data.id;
+      }).catch(function (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('d-none');
+      });
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

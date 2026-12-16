@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_field, render_checkbox, error_alert %}
+{% from "components/image_uploader.html" import image_uploader %}
+{% from "components/safety_notice.html" import safety_notice %}
+
+{% block page_title %}{{ '编辑服务' if editing else '发布服务' }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">
+        {{ '编辑技能服务' if editing else '发布技能服务' }}
+      </div>
+      <div class="card-body">
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          {{ error_alert(error) }}
+
+          {{ render_field(form.title) }}
+          {{ render_field(form.category_id) }}
+          {{ render_field(form.description) }}
+
+          <div class="row g-2">
+            <div class="col-12 col-md-4">{{ render_field(form.price_type) }}</div>
+            <div class="col-12 col-md-4">{{ render_field(form.price) }}</div>
+            <div class="col-12 col-md-4">{{ render_field(form.service_mode) }}</div>
+          </div>
+
+          {{ render_field(form.available_time) }}
+
+          <div class="row g-2">
+            <div class="col-12 col-md-6">{{ render_field(form.campus_id) }}</div>
+            <div class="col-12 col-md-6">{{ render_field(form.location) }}</div>
+          </div>
+
+          {{ render_field(form.tags) }}
+          {{ image_uploader(form.image_ids.data or '', 5) }}
+
+          {{ render_checkbox(form.publish_notice) }}
+
+          <button type="submit" class="btn btn-primary">
+            {{ '保存修改' if editing else '提交审核' }}
+          </button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('services.list') }}">取消</a>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mt-3">
+      <div class="card-header bg-white fw-semibold">发布须知</div>
+      <div class="card-body small text-secondary">
+        <ul class="mb-2">
+          <li>线下服务必须选择校区并填写具体地点，方便对方找到你。</li>
+          <li>描述写清楚服务内容、耗时与费用构成，避免后续纠纷。</li>
+          <li>不发布违禁品、不提供破解与代写等服务，详见
+            <a href="{{ url_for('main.prohibited') }}">违禁品与内容规则</a>。</li>
+          <li>提交后进入待审核，管理员通过后才会出现在前台列表。</li>
+        </ul>
+        {{ safety_notice() }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // 图片上传：调 /api/uploads/images，把返回的 id 写进隐藏字段
+  (function () {
+    var box = document.querySelector('[data-image-uploader]');
+    if (!box) return;
+    var input = box.querySelector('[data-image-input]');
+    var list = box.querySelector('[data-image-list]');
+    var hidden = box.querySelector('[data-image-ids]');
+    var counter = box.querySelector('[data-image-count]');
+    var max = parseInt(box.getAttribute('data-max'), 10) || 5;
+
+    function ids() {
+      return (hidden.value || '').split(',').filter(function (v) { return v; });
+    }
+
+    function saveIds(next) {
+      hidden.value = next.join(',');
+      counter.textContent = '已选 ' + next.length + ' / ' + max + ' 张';
+    }
+
+    function addPreview(item) {
+      var wrap = document.createElement('div');
+      wrap.className = 'position-relative border rounded';
+      wrap.style.width = '96px';
+      wrap.style.height = '96px';
+      wrap.innerHTML =
+        '<img src="' + item.thumbnail_url + '" alt="图片" ' +
+        'style="width:96px;height:96px;object-fit:cover;" class="rounded">' +
+        '<button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1" ' +
+        'data-remove="' + item.id + '" style="padding:0 6px;line-height:1.2;">×</button>';
+      list.appendChild(wrap);
+    }
+
+    function renderAll(items) {
+      list.innerHTML = '';
+      items.forEach(addPreview);
+      saveIds(items.map(function (i) { return i.id; }));
+    }
+
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      if (ids().length >= max) {
+        showToast('最多上传 ' + max + ' 张图片', 'warning');
+        input.value = '';
+        return;
+      }
+      var form = new FormData();
+      form.append('file', file);
+      form.append('target_type', 'service');
+      apiRequest('/api/uploads/images', { method: 'POST', body: form })
+        .then(function (data) {
+          addPreview(data);
+          saveIds(ids().concat([data.id]));
+          input.value = '';
+        })
+        .catch(function (err) {
+          showToast(err.message, 'danger');
+          input.value = '';
+        });
+    });
+
+    list.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-remove]');
+      if (!button) return;
+      var imageId = button.getAttribute('data-remove');
+      apiRequest('/api/uploads/images/' + imageId, { method: 'DELETE' })
+        .then(function () {
+          saveIds(ids().filter(function (v) { return String(v) !== String(imageId); }));
+          var node = button.closest('div');
+          if (node) node.remove();
+        })
+        .catch(function (err) { showToast(err.message, 'danger'); });
+    });
+
+    saveIds(ids());
+  })();
+</script>
+{% endblock %}

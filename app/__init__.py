@@ -15,6 +15,7 @@ from pathlib import Path
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 
 from app.config import BaseConfig, get_config
 from app.extensions import csrf, db, login_manager
@@ -156,6 +157,20 @@ def _register_error_handlers(app: Flask) -> None:
         if request.path.startswith("/api/"):
             return jsonify(build(40001, message)), 400
         return render_template("errors/error.html", code=40001, message=message), 400
+
+    @app.errorhandler(IntegrityError)
+    def handle_integrity_error(exc):
+        """唯一约束冲突 -> 409。
+
+        并发下单/接单时，数据库的部分唯一索引会让“慢的那一方”撞约束
+        （TC-06、TC-07）。这属于业务上的状态冲突，不是服务器错误，
+        所以返回 409 而不是 500。
+        """
+        db.session.rollback()
+        message = "该操作与当前数据状态冲突，请刷新后重试"
+        if request.path.startswith("/api/"):
+            return jsonify(build(40901, message)), 409
+        return render_template("errors/error.html", code=40901, message=message), 409
 
     @app.errorhandler(500)
     def handle_500(exc):  # pragma: no cover - 依赖真实异常

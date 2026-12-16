@@ -97,7 +97,7 @@ def staff_required(view):
     return wrapper
 
 
-def ensure_owner(obj, user_id: int, message: str = "无权操作他人的内容") -> None:
+def ensure_owner(obj, user_id: int, message: str = "只能操作自己发布的内容") -> None:
     """对象归属校验。BR-04：只有发布者可编辑/下架。"""
     owner_id = getattr(obj, "user_id", None)
     if owner_id is None:

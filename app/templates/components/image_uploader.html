@@ -1,0 +1,25 @@
+{# 图片上传控件。上传到 /api/uploads/images，返回 id 后写进隐藏字段，
+   提交内容时由业务层绑定到内容上（见 publish_service.bind_images）。 #}
+
+{% macro image_uploader(image_ids_value='', max_count=5) %}
+<div class="mb-3" data-image-uploader data-max="{{ max_count }}">
+  <label class="form-label">图片（最多 {{ max_count }} 张）</label>
+
+  <div class="d-flex flex-wrap gap-2 mb-2" data-image-list>
+    {# 已有图片由模板渲染 #}
+  </div>
+
+  <input type="hidden" name="image_ids" value="{{ image_ids_value }}"
+         data-image-ids>
+
+  <div class="d-flex align-items-center gap-2">
+    <input class="form-control form-control-sm" type="file" accept="image/jpeg,image/png,image/webp"
+           data-image-input>
+    <span class="small text-secondary" data-image-count></span>
+  </div>
+
+  <p class="small text-secondary mt-2 mb-0">
+    支持 jpg / png / webp，单张不超过 5MB。上传前请确认图片中不含个人隐私信息。
+  </p>
+</div>
+{% endmacro %}
