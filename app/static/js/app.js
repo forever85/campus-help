@@ -1,0 +1,90 @@
+/* 校园帮 · 全站交互
+   口径见 SRS 9.3：
+     2. 提交按钮点击后立即禁用并显示加载状态，防止重复提交；
+     3. 删除、下架、封禁、扣分等操作必须二次确认；
+     5. 成功操作使用轻提示（Toast），失败使用明确原因。 */
+
+(function () {
+  'use strict';
+
+  // ---- 二次确认 ----
+  // 用法：<button data-confirm="确定下架这条内容吗？">
+  document.addEventListener('click', function (event) {
+    var trigger = event.target.closest('[data-confirm]');
+    if (!trigger) return;
+    if (!window.confirm(trigger.getAttribute('data-confirm'))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  });
+
+  // ---- 防止重复提交 ----
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (form.dataset.submitting === '1') {
+      event.preventDefault();
+      return;
+    }
+    var button = form.querySelector('button[type="submit"], input[type="submit"]');
+    if (!button) return;
+    form.dataset.submitting = '1';
+    button.disabled = true;
+    // 加加载文案；按钮禁用后文案仍可见
+    var original = button.dataset.originalText || button.innerHTML;
+    button.dataset.originalText = original;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>处理中…';
+  });
+
+  // ---- 轻提示（Toast） ----
+  // 用法：showToast('已发布，等待审核', 'success')
+  window.showToast = function (message, type) {
+    var container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container position-fixed top-0 end-0 p-3';
+      container.style.zIndex = '1080';
+      document.body.appendChild(container);
+    }
+    var wrapper = document.createElement('div');
+    wrapper.className = 'toast align-items-center border-0 text-bg-' + (type || 'success');
+    wrapper.setAttribute('role', 'alert');
+    wrapper.setAttribute('aria-live', 'assertive');
+    wrapper.innerHTML =
+      '<div class="d-flex"><div class="toast-body"></div>' +
+      '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="关闭"></button></div>';
+    wrapper.querySelector('.toast-body').textContent = message;
+    container.appendChild(wrapper);
+    var toast = new bootstrap.Toast(wrapper, { delay: 3000 });
+    toast.show();
+    wrapper.addEventListener('hidden.bs.toast', function () {
+      wrapper.remove();
+    });
+  };
+
+  // ---- fetch 统一错误处理 ----
+  // 所有 /api/* 返回 {code, message, data}，非 0 业务码一律在这里转成提示。
+  window.apiRequest = async function (url, options) {
+    options = options || {};
+    var config = Object.assign({ headers: {} }, options);
+    config.headers = Object.assign(
+      { 'Accept': 'application/json' },
+      config.headers || {}
+    );
+    if (config.body && !(config.body instanceof FormData)) {
+      config.headers['Content-Type'] = 'application/json';
+      config.body = JSON.stringify(config.body);
+    }
+    var response = await fetch(url, config);
+    var payload;
+    try {
+      payload = await response.json();
+    } catch (err) {
+      throw new Error('服务器返回了无法解析的内容');
+    }
+    if (payload.code !== 0) {
+      throw new Error(payload.message || '操作失败');
+    }
+    return payload.data;
+  };
+})();

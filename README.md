@@ -1,0 +1,142 @@
+# 校园帮 · 校园互助与二手流转平台
+
+需求规格说明书见 [`校园帮-需求规格说明书.md`](校园帮-需求规格说明书.md)（SRS V1.2）。
+本仓库是按 SRS 分步实现的代码库。
+
+---
+
+## 快速开始
+
+```bash
+# 1. 环境
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. 配置（可选，.env.example 是模板）
+cp .env.example .env
+
+# 3. 建库（执行 database/schema.sql + seed.sql）
+python database/init_db.py
+
+# 4. 跑起来
+python run.py                       # http://127.0.0.1:5000
+```
+
+管理员初始账号：`ADMIN00001` / `Admin@123456`（首次登录后请立即修改）。
+
+---
+
+## 自检命令
+
+每次提交前跑一遍，全绿再推：
+
+```bash
+python database/check_schema.py          # 数据库结构与约束自检
+python tools/check_spec_consistency.py   # 需求文档 ↔ 数据库结构交叉校验
+python tools/check_models.py             # ORM 模型 ↔ 数据库结构逐列核对
+python -m pytest -q                      # 接口与业务测试
+```
+
+后三个是本项目自建的护栏：**需求文档、schema.sql、ORM 模型三者必须严格对齐**，
+任何一层漂移都会在合并前被拦下。
+
+---
+
+## 目录结构
+
+```text
+campus-help/
+├─ app/
+│  ├─ __init__.py          # 应用工厂、错误处理、模板全局函数
+│  ├─ config.py            # 三套配置（development / testing / production）
+│  ├─ extensions.py        # db / login / csrf
+│  ├─ models/              # 21 张表的 ORM 模型
+│  ├─ services/            # 服务层：状态机入口、后台审计
+│  ├─ blueprints/          # 按模块分的蓝图（路由）
+│  ├─ templates/           # Jinja2 模板
+│  ├─ static/              # css / js
+│  └─ utils/               # 金额、分页、校验、权限、状态机规则、响应
+├─ database/               # schema.sql（结构唯一来源）+ 迁移脚本 + 自检
+├─ tests/                  # pytest
+├─ tools/                  # 文档与一致性脚本
+├─ instance/               # SQLite 数据库（不进 Git）
+├─ uploads/                # 上传图片（不进 Git）
+├─ requirements.txt
+├─ .env.example
+└─ run.py
+```
+
+---
+
+## 实现进度
+
+按 SRS 的 R1（最小闭环）→ R2（完整版）→ R3（加分项）分步推进，每步一个可演示的垂直切片。
+
+| 步 | 交付内容 | 对应 FR | 状态 |
+|---|---|---|---|
+| 0 | 基座：应用工厂、配置、21 表 ORM 模型、统一响应/分页/权限/状态机/校验、模板布局 | — | ✅ |
+| 1 | 账号与认证：注册、登录、登出、会话与记住我、登录安全、账号状态 | FR-A | ⬜ |
+| 2 | 公共底座：图片上传、敏感词、分类/校区、分页组件 | FR-L | ⬜ |
+| 3 | 首页聚合与列表页骨架、搜索 | FR-I | ⬜ |
+| 4 | 技能服务：发布、详情、列表、预约 | FR-C | ⬜ |
+| 5 | 管理后台：审核队列、公告、用户管理 | FR-K | ⬜ |
+| 6 | 订单中心：创建、流转、取消、状态日志 | FR-F | ⬜ |
+| 7 | 二手集市：发布、浏览、下单、求购 | FR-D | ⬜ |
+| 8 | 悬赏任务：发布、接单、提交、确认 | FR-E | ⬜ |
+| 9 | 个人中心：资料、我的发布、我的订单、联系方式 | FR-B | ⬜ |
+| 10 | R2 补齐：评价信用、消息通知、举报审核、违禁词 | FR-G/H/J | ⬜ |
+| 11 | R3：定时任务、数据看板、部署、测试补齐 | P2 | ⬜ |
+
+---
+
+## 开发约定
+
+这几条是第 0 步定下的模式，后续所有模块都照抄，不要另起炉灶。
+
+### 结构与数据
+
+- **`database/schema.sql` 是数据库结构的唯一来源。** 不使用 `db.create_all()`、不使用
+  Alembic、不用 ORM 改表。结构变更走 `database/migrations/`，并同步改 schema.sql、
+  数据字典与 SRS。
+- **金额一律用整数「分」存库**，字段名以 `_cents` 结尾；JSON 接口返回「元」的字符串
+  （`"30.00"`），前端不做浮点运算。
+- **时间统一 `YYYY-MM-DD HH:MM:SS`，时区 Asia/Shanghai。** ORM 里用 `LocalDateTime`
+  类型，存读都是这个格式；`created_at` 由 SQLite 的 `datetime('now','localtime')` 生成，
+  `updated_at` 由 ORM 的 `onupdate` 写入（schema.sql 里的触发器是裸 SQL 更新的兜底）。
+- **状态字段存短英文枚举**，前端显示中文文案。枚举取值以 `app/models/base.py` 为准，
+  `tools/check_models.py` 会逐项核对它与 schema 的 CHECK 约束是否一致。
+
+### 接口
+
+- 所有 `/api/*` 返回统一结构：`{"code": 0, "message": "ok", "data": {}}`，
+  业务码与 HTTP 状态码一一对应（SRS 8.4）。用 `app/utils/response.py` 的 `ok()` / `fail()`。
+- 分页参数统一 `page` / `page_size`，默认 12，最大 50，用 `app/utils/pagination.py`。
+- 所有写操作都要校验：登录态、角色、CSRF、数据归属、状态。校验不全就返回 403/409。
+
+### 业务规则
+
+- **BR-15：状态变更只有一个入口。** 业务代码不直接写 `obj.status`，一律调用
+  `app/services/state_service.py` 的 `transition_order()` / `transition_content()`。
+  非法流转抛 `StateConflict`（409）。
+- **SRS 6.9：订单状态与业务表状态必须在同一事务内一起改。**
+  `transition_order()` 已经封装好，别绕开它。
+- **BR-13：审核、封禁、扣分、配置修改必须写 `audit_logs`。**
+  用 `app/services/audit_service.py` 的 `log_admin_action()`。
+- **BR-18：业务校验在前，数据库约束兜底。** 校验函数统一放 `app/utils/validators.py`，
+  数据库约束不得比 SRS 更严。
+
+### 页面
+
+- 标题格式统一「页面名 · 校园帮」；主色蓝绿；状态标签必须带文字，不能只靠颜色区分。
+- 删除、下架、封禁、扣分等操作加 `data-confirm="..."` 做二次确认。
+- 列表页三态齐全：正常、空状态、错误。
+
+---
+
+## 提交规范
+
+- 分支：`feature/step-N-xxx`，不直接推 `main`。
+- 每个 PR 至少 1 人评审。
+- 提交前跑完上面四条自检命令。
+- 一次提交只做一件事（一个步骤或一个模块）。

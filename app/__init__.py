@@ -1,0 +1,201 @@
+"""应用工厂。
+
+约定：
+  * 所有扩展在 create_app 里初始化，蓝图用 register_blueprint 挂载；
+  * 业务错误（app/utils/errors.py）统一在这里转成响应；
+  * 数据库结构由 database/schema.sql 决定，应用**不建表、不改表**。
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+
+from app.config import BaseConfig, get_config
+from app.extensions import csrf, db, login_manager
+from app.utils.errors import BusinessError
+from app.utils.response import CODE_HTTP_STATUS, build
+
+# SRS 8.1：服务器时区 Asia/Shanghai
+os.environ.setdefault("TZ", "Asia/Shanghai")
+if hasattr(time, "tzset"):
+    time.tzset()
+
+
+@event.listens_for(Engine, "connect")
+def _set_sqlite_pragma(dbapi_connection, connection_record) -> None:
+    """SQLite 连接级 PRAGMA。
+
+    schema.sql 第 8 行明确要求：外键默认不生效，应用每次连接数据库后必须
+    执行 PRAGMA foreign_keys = ON。这里对所有引擎生效（SQLite 专用语法，
+    当前项目只用 SQLite；换成别的库需要加判断）。
+    """
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys = ON")
+        cursor.execute("PRAGMA busy_timeout = 5000")
+    finally:
+        cursor.close()
+
+
+def create_app(config_name: str | None = None, config_overrides: dict | None = None) -> Flask:
+    app = Flask(
+        __name__,
+        instance_relative_config=False,
+        template_folder="templates",
+        static_folder="static",
+    )
+    config_class = get_config(config_name)
+    app.config.from_object(config_class)
+    if config_overrides:
+        app.config.update(config_overrides)
+
+    # 上传目录：按日期分目录存放图片
+    upload_root = Path(app.config["UPLOAD_FOLDER"])
+    upload_root.mkdir(parents=True, exist_ok=True)
+
+    _init_extensions(app)
+    _register_blueprints(app)
+    _register_error_handlers(app)
+    _register_template_helpers(app)
+    _register_cli(app)
+
+    return app
+
+
+def _init_extensions(app: Flask) -> None:
+    db.init_app(app)
+    login_manager.init_app(app)
+    csrf.init_app(app)
+
+    @login_manager.user_loader
+    def load_user(user_id: str):
+        from app.models import User
+
+        try:
+            key = int(user_id)
+        except (TypeError, ValueError):
+            return None
+        return db.session.get(User, key)
+
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        if request.path.startswith("/api/"):
+            return jsonify(build(40101, "请先登录")), 401
+        return render_template("errors/error.html", code=401, message="请先登录"), 401
+
+
+def _register_blueprints(app: Flask) -> None:
+    from app.blueprints.main.routes import main_bp
+
+    app.register_blueprint(main_bp)
+
+    @app.route("/uploads/<path:filename>")
+    def uploaded_file(filename: str):
+        """上传目录的静态访问。生产环境建议交给 Nginx 直接提供。"""
+        return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+
+
+def _register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(BusinessError)
+    def handle_business_error(exc: BusinessError):
+        if request.path.startswith("/api/"):
+            return (
+                jsonify(build(exc.code, exc.message, exc.data)),
+                CODE_HTTP_STATUS.get(exc.code, 400),
+            )
+        return (
+            render_template("errors/error.html", code=exc.code, message=exc.message),
+            CODE_HTTP_STATUS.get(exc.code, 400),
+        )
+
+    @app.errorhandler(403)
+    def handle_403(exc):
+        return render_template("errors/error.html", code=403, message="你没有权限访问该页面"), 403
+
+    @app.errorhandler(404)
+    def handle_404(exc):
+        if request.path.startswith("/api/"):
+            return jsonify(build(40401, "内容不存在或已被删除")), 404
+        return render_template("errors/error.html", code=404, message="页面不存在"), 404
+
+    @app.errorhandler(413)
+    def handle_413(exc):
+        message = "上传文件过大"
+        if request.path.startswith("/api/"):
+            return jsonify(build(40001, message)), 400
+        return render_template("errors/error.html", code=40001, message=message), 400
+
+    @app.errorhandler(500)
+    def handle_500(exc):  # pragma: no cover - 依赖真实异常
+        db.session.rollback()
+        if request.path.startswith("/api/"):
+            return jsonify(build(50001, "系统开小差了，请稍后再试")), 500
+        return render_template("errors/error.html", code=50001, message="系统开小差了，请稍后再试"), 500
+
+
+def _register_template_helpers(app: Flask) -> None:
+    from app.models import now
+    from app.utils.money import cents_to_yuan
+
+    @app.template_filter("yuan")
+    def yuan_filter(value) -> str:
+        """分 -> 元字符串。"""
+        return cents_to_yuan(value)
+
+    @app.template_filter("dt")
+    def datetime_filter(value, fmt: str = "%Y-%m-%d %H:%M") -> str:
+        """datetime -> 友好时间。"""
+        if value is None:
+            return ""
+        return value.strftime(fmt)
+
+    @app.context_processor
+    def inject_globals():
+        from app.models import SystemSetting
+
+        site_name = "校园帮"
+        if db.session is not None:
+            try:
+                row = db.session.get(SystemSetting, "site_name")
+                if row and row.value:
+                    site_name = row.value
+            except Exception:  # pragma: no cover - 数据库不可用时不阻塞渲染
+                pass
+        return {
+            "site_name": site_name,
+            "server_now": now(),
+            "current_year": now().year,
+        }
+
+
+def _register_cli(app: Flask) -> None:
+    @app.cli.command("check-settings")
+    def check_settings() -> None:
+        """打印当前系统设置。"""
+        from app.utils.settings import all_settings
+
+        for key, value in sorted(all_settings().items()):
+            click_echo(f"{key} = {value}")
+
+    @app.cli.command("init-db")
+    def init_db() -> None:
+        """建库（转调 database/init_db.py）。"""
+        import subprocess
+        import sys
+        from pathlib import Path as _Path
+
+        script = _Path(__file__).resolve().parent.parent / "database" / "init_db.py"
+        result = subprocess.run([sys.executable, str(script)], check=False)
+        raise SystemExit(result.returncode)
+
+
+def click_echo(message: str) -> None:
+    from flask.cli import echo
+
+    echo(message)

@@ -1,0 +1,18 @@
+# 校园帮 · 运行依赖
+# 安装：python -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+Flask>=3.0,<4.0
+Flask-SQLAlchemy>=3.1,<4.0
+Flask-Login>=0.6,<1.0
+Flask-WTF>=1.2,<2.0
+WTForms>=3.1,<4.0
+SQLAlchemy>=2.0,<3.0
+Pillow>=10.4
+python-dotenv>=1.0
+
+# 生产部署
+gunicorn>=22.0
+
+# 测试
+pytest>=8.0
+pytest-flask>=1.3

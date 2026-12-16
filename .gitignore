@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Flask
+instance/
+*.db
+*.db-wal
+*.db-shm
+
+# 上传文件
+uploads/*
+!uploads/.gitkeep
+
+# 环境变量
+.env
+
+# 测试与工具缓存
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# 编辑器与系统
+.DS_Store
+.idea/
+.vscode/
+*.swp

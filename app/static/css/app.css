@@ -1,0 +1,100 @@
+/* 校园帮 · 全站样式
+   设计口径见 SRS 9.4：主色蓝绿、正文不小于 14px、卡片圆角 8—12px、阴影克制。 */
+
+:root {
+  --campus-primary: #0f766e;      /* teal-700，主色 */
+  --campus-primary-rgb: 15, 118, 110;
+  --campus-accent: #4338ca;       /* indigo-700，辅助色 */
+  --bs-primary: var(--campus-primary);
+  --bs-primary-rgb: var(--campus-primary-rgb);
+  --bs-link-color: var(--campus-primary);
+  --bs-link-color-rgb: var(--campus-primary-rgb);
+}
+
+body {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #1f2937;
+  background-color: #f7f8fa;
+}
+
+@media (max-width: 768px) {
+  body { font-size: 15px; }
+}
+
+.card {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+  border-color: #e5e7eb;
+}
+
+.btn-primary {
+  --bs-btn-bg: var(--campus-primary);
+  --bs-btn-border-color: var(--campus-primary);
+  --bs-btn-hover-bg: #115e59;
+  --bs-btn-hover-border-color: #115e59;
+  --bs-btn-active-bg: #134e4a;
+  --bs-btn-active-border-color: #134e4a;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--campus-primary);
+  --bs-btn-border-color: var(--campus-primary);
+  --bs-btn-hover-bg: var(--campus-primary);
+  --bs-btn-hover-border-color: var(--campus-primary);
+}
+
+.text-primary { color: var(--campus-primary) !important; }
+.bg-primary { background-color: var(--campus-primary) !important; }
+
+/* 9.3-7：移动端点击区域不小于 44×44px */
+.btn,
+.nav-link,
+.form-control,
+.form-select {
+  min-height: 44px;
+}
+
+/* 9.4：阴影克制 */
+.shadow-sm { box-shadow: 0 1px 2px rgba(15, 23, 42, .05) !important; }
+
+/* 状态标签：9.3-8 颜色不能作为唯一标识，标签必须带文字 */
+.status-badge {
+  font-size: .8125rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* 价格展示 */
+.price {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.price-free { color: #15803d; }
+.price-negotiable { color: #6b7280; font-weight: 400; }
+
+/* 内容卡片统一比例 */
+.content-card .cover {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background-color: #eef2f6;
+}
+
+/* 底部固定主操作按钮（移动端） */
+.sticky-action {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: rgba(255, 255, 255, .96);
+  border-top: 1px solid #e5e7eb;
+  padding: .75rem 0;
+}
+
+/* 空状态（9.3-4 三态齐全） */
+.empty-state {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: #6b7280;
+}
