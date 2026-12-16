@@ -96,7 +96,11 @@ def _init_extensions(app: Flask) -> None:
 def _register_blueprints(app: Flask) -> None:
     from app.blueprints.api.routes import api_bp
     from app.blueprints.auth.routes import auth_bp
+    from app.blueprints.goods.routes import goods_bp
     from app.blueprints.main.routes import main_bp
+    from app.blueprints.search.routes import search_bp
+    from app.blueprints.services.routes import services_bp
+    from app.blueprints.tasks.routes import tasks_bp
     from app.blueprints.uploads.routes import uploads_bp
     from app.blueprints.users.routes import users_bp
 
@@ -105,6 +109,10 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(users_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(search_bp)
+    app.register_blueprint(services_bp)
+    app.register_blueprint(goods_bp)
+    app.register_blueprint(tasks_bp)
 
     @app.before_request
     def enforce_session_lifetime():
@@ -159,6 +167,10 @@ def _register_error_handlers(app: Flask) -> None:
 
 
 def _register_template_helpers(app: Flask) -> None:
+    import re
+
+    from markupsafe import Markup, escape
+
     from app.models import now
     from app.utils.money import cents_to_yuan
 
@@ -167,12 +179,36 @@ def _register_template_helpers(app: Flask) -> None:
         """分 -> 元字符串。"""
         return cents_to_yuan(value)
 
+    @app.template_filter("yuan_short")
+    def yuan_short_filter(value) -> str:
+        """分 -> 元，整数不带小数（SRS 9.4：价格展示 ¥30）。"""
+        text = cents_to_yuan(value)
+        return text[:-3] if text.endswith(".00") else text
+
     @app.template_filter("dt")
     def datetime_filter(value, fmt: str = "%Y-%m-%d %H:%M") -> str:
         """datetime -> 友好时间。"""
         if value is None:
             return ""
         return value.strftime(fmt)
+
+    @app.template_filter("highlight")
+    def highlight_filter(text, keyword) -> Markup:
+        """把关键词高亮出来（FR-I01）。
+
+        先转义再匹配，命中的部分包 <mark>——
+        绝不能把用户输入原样塞进 HTML（TC-11 的 XSS 用例）。
+        """
+        if not text:
+            return Markup("")
+        escaped = str(escape(text))
+        if not keyword:
+            return Markup(escaped)
+        needle = str(escape(keyword))
+        if not needle:
+            return Markup(escaped)
+        pattern = re.compile(re.escape(needle), re.IGNORECASE)
+        return Markup(pattern.sub(lambda m: f"<mark>{m.group(0)}</mark>", escaped))
 
     @app.context_processor
     def inject_globals():

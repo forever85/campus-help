@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "components/content_card.html" import content_card, empty_state %}
+{% from "components/pagination.html" import render_pagination %}
+
+{% block page_title %}搜索{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">
+  {% if filters.keyword %}
+    搜索「{{ filters.keyword }}」的结果
+  {% else %}
+    搜索
+  {% endif %}
+</h1>
+
+<form class="card mb-4" method="get" action="{{ url_for('search.search') }}">
+  <div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1" for="q">关键词</label>
+        <input class="form-control form-control-sm" id="q" name="q" type="search"
+               value="{{ filters.keyword or '' }}" placeholder="搜标题或描述">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="type">类型</label>
+        <select class="form-select form-select-sm" id="type" name="type">
+          <option value="">全部类型</option>
+          <option value="service" {{ 'selected' if biz_type == 'service' }}>技能服务</option>
+          <option value="goods" {{ 'selected' if biz_type == 'goods' }}>二手集市</option>
+          <option value="task" {{ 'selected' if biz_type == 'task' }}>悬赏任务</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="category_id">分类</label>
+        <select class="form-select form-select-sm" id="category_id" name="category_id">
+          <option value="">全部分类</option>
+          {% for category in categories %}
+            <option value="{{ category.id }}"
+              {{ 'selected' if filters.category_id == category.id }}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="campus_id">校区</label>
+        <select class="form-select form-select-sm" id="campus_id" name="campus_id">
+          <option value="">全部校区</option>
+          {% for campus in campuses %}
+            <option value="{{ campus.id }}"
+              {{ 'selected' if filters.campus_id == campus.id }}>{{ campus.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('search.search') }}">重置</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if not filters.keyword %}
+  <div class="card">
+    {{ empty_state('请输入关键词', '试试「装系统」「显示器」「代取快递」。', url_for('search.search')) }}
+  </div>
+{% else %}
+  {% set groups = [
+        ('services', 'service', '技能服务', 'services.list'),
+        ('goods', 'goods', '二手集市', 'goods.list'),
+        ('tasks', 'task', '悬赏任务', 'tasks.list')] %}
+  {% for key, kind, title, endpoint in groups %}
+    {% if results and key in results %}
+      {% set page = results[key] %}
+      <section class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h5 mb-0">{{ title }}</h2>
+          <span class="small text-secondary">共 {{ page.total }} 条</span>
+        </div>
+        {% if page.items %}
+          <div class="row g-3">
+            {% for item in page.items %}
+              <div class="col-12 col-sm-6 col-lg-4">
+                {{ content_card(item, kind, filters.keyword) }}
+              </div>
+            {% endfor %}
+          </div>
+          {{ render_pagination(page, endpoint, filters.to_query_args(type=biz_type, q=filters.keyword)) }}
+        {% else %}
+          <div class="card">
+            {{ empty_state('没有匹配的' + title, '换个关键词试试。') }}
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endfor %}
+{% endif %}
+{% endblock %}

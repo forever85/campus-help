@@ -87,7 +87,8 @@ def paginate(
         Select(db.func.count()).select_from(stmt.order_by(None).subquery())
     ) or 0
 
-    items = list(stmt.limit(page_size).offset((page - 1) * page_size).all())
+    result = db.session.execute(stmt.limit(page_size).offset((page - 1) * page_size))
+    items = list(result.scalars().all())
     return Page(items=items, page=page, page_size=page_size, total=total)
 
 

@@ -33,15 +33,17 @@
     <div class="collapse navbar-collapse" id="topNav">
       <ul class="navbar-nav me-auto mb-2 mb-lg-0">
         <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">首页</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">技能服务</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">二手集市</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">悬赏任务</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('services.list') }}">技能服务</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('goods.list') }}">二手集市</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('tasks.list') }}">悬赏任务</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.prohibited') }}">违禁品规则</a></li>
       </ul>
 
-      {# 全局搜索：第 3 步（FR-I01—FR-I04）接入真实路由后启用 #}
-      <form class="d-flex me-lg-3 my-2 my-lg-0" role="search">
-        <input class="form-control form-control-sm" type="search" disabled
-               placeholder="搜索（功能开发中）" aria-label="搜索">
+      {# 全局搜索（FR-I01） #}
+      <form class="d-flex me-lg-3 my-2 my-lg-0" method="get" action="{{ url_for('search.search') }}"
+            role="search">
+        <input class="form-control form-control-sm" type="search" name="q"
+               placeholder="搜索服务、商品、任务" aria-label="搜索">
       </form>
 
       <div class="d-flex align-items-center gap-2">

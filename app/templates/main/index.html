@@ -1,48 +1,109 @@
 {% extends "base.html" %}
+{% from "components/content_card.html" import content_card, empty_state %}
+{% from "components/safety_notice.html" import safety_notice %}
+
 {% block page_title %}首页{% endblock %}
 
 {% block content %}
+{# ---- 首屏：价值主张 + 搜索框 + 三类业务入口（SRS 9.2） ---- #}
 <div class="p-4 p-lg-5 rounded-3 bg-light mb-4">
   <h1 class="display-6 fw-bold text-primary">{{ site_name }}</h1>
   <p class="lead text-secondary mb-3">
     面向本校学生的互助平台：技能服务、二手集市、悬赏任务，一站式解决校园里的互助与闲置流转。
   </p>
-  <p class="small text-secondary mb-0">
-    请在校内公共场所面交，先验货后付款，切勿提前转账。
-  </p>
+
+  <form class="row g-2 mb-3" method="get" action="{{ url_for('search.search') }}" role="search">
+    <div class="col-12 col-sm-8 col-lg-6">
+      <input class="form-control" type="search" name="q"
+             placeholder="搜服务、商品或任务，例如「装系统」「显示器」" aria-label="搜索">
+    </div>
+    <div class="col-12 col-sm-4 col-lg-2">
+      <button type="submit" class="btn btn-primary w-100">搜索</button>
+    </div>
+  </form>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('services.list') }}">技能服务</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('goods.list') }}">二手集市</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('tasks.list') }}">悬赏任务</a>
+  </div>
 </div>
 
-<div class="row g-4">
-  <div class="col-md-7">
-    <div class="card h-100">
-      <div class="card-header bg-white fw-semibold">第 0 步 · 基座就绪</div>
-      <div class="card-body">
-        <p class="text-secondary small mb-3">
-          本页是基座占位页，真正的首页聚合在第 3 步（FR-I04）替换。
-          下面是当前环境的自检信息，方便确认基座各部分都接通了。
-        </p>
-        <ul class="list-unstyled mb-0 small">
-          <li class="mb-2">
-            <i class="bi bi-check-circle-fill text-success me-1"></i>应用工厂、配置、扩展已加载
-          </li>
-          <li class="mb-2">
-            <i class="bi bi-check-circle-fill text-success me-1"></i>21 张表的 ORM 模型已注册，
-            与 <code>database/schema.sql</code> 逐列核对通过
-          </li>
-          <li class="mb-2">
-            <i class="bi bi-check-circle-fill text-success me-1"></i>统一 JSON 响应、错误码、
-            分页、权限校验、状态机已就绪
-          </li>
-          <li class="mb-2">
-            <i class="bi bi-check-circle-fill text-success me-1"></i>数据库连接已开启
-            <code>PRAGMA foreign_keys = ON</code>
-          </li>
-        </ul>
+{# ---- 公告条（SRS 9.2：最新 1—3 条公告） ---- #}
+{% if announcements %}
+<div class="card mb-4">
+  <div class="card-body py-2">
+    {% for announcement in announcements %}
+      <div class="d-flex align-items-start gap-2 py-1">
+        <span class="status-badge text-bg-warning mt-1">
+          <i class="bi bi-megaphone me-1"></i>{{ '置顶' if announcement.is_top else '公告' }}
+        </span>
+        <a class="small" href="{{ url_for('main.index') }}#announcement-{{ announcement.id }}">
+          {{ announcement.title }}
+        </a>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{# ---- 分类快捷入口 ---- #}
+<div class="row g-3 mb-4">
+  {% set entries = [
+        ('service', 'services.list', '技能服务', 'bi-tools'),
+        ('goods', 'goods.list', '二手集市', 'bi-shop'),
+        ('task', 'tasks.list', '悬赏任务', 'bi-box-seam')] %}
+  {% for kind, endpoint, title, icon in entries %}
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-header bg-white fw-semibold">
+          <i class="bi {{ icon }} me-1 text-primary"></i>{{ title }}
+        </div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2">
+            {% for category in categories[kind] %}
+              <a class="btn btn-sm btn-outline-secondary"
+                 href="{{ url_for(endpoint, category_id=category.id) }}">
+                {% if category.icon %}<i class="bi bi-{{ category.icon }} me-1"></i>{% endif %}{{ category.name }}
+              </a>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </div>
-  </div>
+  {% endfor %}
+</div>
 
-  <div class="col-md-5">
+{# ---- 最新内容：三类各 4—6 条 ---- #}
+{% set sections = [
+      ('skills', '最新技能服务', latest_services, 'service', 'services.list'),
+      ('goods', '最新二手商品', latest_goods, 'goods', 'goods.list'),
+      ('tasks', '最新悬赏任务', latest_tasks, 'task', 'tasks.list')] %}
+{% for key, title, items, kind, endpoint in sections %}
+<section class="mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h5 mb-0">{{ title }}</h2>
+    <a class="small" href="{{ url_for(endpoint) }}">查看全部</a>
+  </div>
+  {% if items %}
+    <div class="row g-3">
+      {% for item in items %}
+        <div class="col-12 col-sm-6 col-lg-4">
+          {{ content_card(item, kind) }}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card">
+      {{ empty_state('暂时还没有内容', '成为第一个发布的人吧。') }}
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+{# ---- 平台数据 + 安全提示 ---- #}
+<div class="row g-3">
+  <div class="col-md-7">
     <div class="card h-100">
       <div class="card-header bg-white fw-semibold">平台数据</div>
       <div class="card-body">
@@ -77,6 +138,18 @@
             尚未初始化数据库。执行 <code>python database/init_db.py</code> 后刷新本页。
           </p>
         {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">交易安全</div>
+      <div class="card-body">
+        {{ safety_notice() }}
+        <p class="small text-secondary mb-0">
+          禁止交易与发布的内容见
+          <a href="{{ url_for('main.prohibited') }}">违禁品与内容规则</a>。
+        </p>
       </div>
     </div>
   </div>

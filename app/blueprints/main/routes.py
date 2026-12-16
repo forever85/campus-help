@@ -11,8 +11,35 @@ from app.extensions import db
 
 @main_bp.route("/")
 def index():
-    """首页。第 3 步替换为三栏聚合（SRS 8.2）。"""
-    return render_template("main/index.html", stats=_home_stats())
+    """首页聚合（FR-I04）：公告、分类入口、最新内容、平台数据。"""
+    return render_template("main/index.html", **_home_context())
+
+
+def _home_context() -> dict:
+    """首页需要的数据。"""
+    from app.extensions import db
+    from app.models import Announcement
+    from app.services import catalog_service, content_service
+
+    announcements = (
+        db.session.query(Announcement)
+        .filter(Announcement.status == "published")
+        .order_by(Announcement.is_top.desc(), Announcement.published_at.desc())
+        .limit(3)
+        .all()
+    )
+
+    return {
+        "stats": _home_stats(),
+        "announcements": announcements,
+        "categories": {
+            kind: catalog_service.category_options(kind)
+            for kind in ("service", "goods", "task")
+        },
+        "latest_services": content_service.latest_services(6),
+        "latest_goods": content_service.latest_goods(6),
+        "latest_tasks": content_service.latest_tasks(6),
+    }
 
 
 @main_bp.route("/terms")

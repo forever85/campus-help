@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import ForeignKey, Index, Integer, Text, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 from app.models.base import (
@@ -75,6 +75,10 @@ class Service(TimestampMixin, db.Model):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         LocalDateTime, nullable=True
     )
+
+    # 发布者。selectin 预加载，列表页不会出现 N+1 查询，
+    # 也不像 joined 那样跟“按信用分排序”的显式 join 打架。
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id], lazy="selectin")
 
     @property
     def tag_list(self) -> list[str]:
@@ -153,6 +157,8 @@ class Goods(TimestampMixin, db.Model):
         LocalDateTime, nullable=True
     )
 
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id], lazy="selectin")
+
     @property
     def is_visible(self) -> bool:
         return self.status == "on_sale" and self.deleted_at is None
@@ -219,6 +225,13 @@ class Task(TimestampMixin, db.Model):
     )
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         LocalDateTime, nullable=True
+    )
+
+    publisher: Mapped["User"] = relationship(
+        "User", foreign_keys=[publisher_id], lazy="selectin"
+    )
+    assignee: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[assignee_id], lazy="selectin"
     )
 
     @property

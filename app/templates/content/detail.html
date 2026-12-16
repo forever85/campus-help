@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% from "components/safety_notice.html" import safety_notice %}
+
+{% set titles = {'service': '技能服务', 'goods': '二手集市', 'task': '悬赏任务'} %}
+{% block page_title %}{{ item.title }} · {{ titles[kind] }}{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <h1 class="h4 mb-0">{{ item.title }}</h1>
+          {# 9.3-8：状态标签必须带文字 #}
+          <span class="status-badge text-bg-light">
+            {% if kind == 'service' %}
+              {% if item.status == 'online' %}已上架{% elif item.status == 'offline' %}已下架{% else %}{{ item.status }}{% endif %}
+            {% elif kind == 'goods' %}
+              {% if item.trade_type == 'buy' %}求购{% else %}出售{% endif %}
+              · {% if item.status == 'on_sale' %}{% if item.trade_type == 'buy' %}可响应{% else %}在售{% endif %}{% else %}{{ item.status }}{% endif %}
+            {% else %}
+              {% if item.status == 'open' %}待接单{% else %}{{ item.status }}{% endif %}
+            {% endif %}
+          </span>
+        </div>
+
+        <div class="mb-3">
+          {% if kind == 'task' %}
+            {% if item.reward_type == 'free' %}
+              <span class="price fs-4 price-free">免费互助</span>
+            {% elif item.reward_type == 'points' %}
+              <span class="price fs-4">{{ (item.reward_cents // 100) }} 积分</span>
+            {% else %}
+              <span class="price fs-4">¥{{ item.reward_cents | yuan_short }}</span>
+            {% endif %}
+          {% else %}
+            {% if item.price_type == 'free' %}
+              <span class="price fs-4 price-free">免费</span>
+            {% elif item.price_type == 'negotiable' %}
+              <span class="price fs-4 price-negotiable">面议</span>
+            {% else %}
+              <span class="price fs-4">¥{{ item.price_cents | yuan_short }}</span>
+            {% endif %}
+            {% if kind == 'goods' and item.original_price_cents %}
+              <span class="text-secondary text-decoration-line-through ms-2">
+                ¥{{ item.original_price_cents | yuan_short }}
+              </span>
+            {% endif %}
+          {% endif %}
+        </div>
+
+        <p class="small text-secondary">
+          发布于 {{ item.created_at | dt('%Y-%m-%d %H:%M') }}
+          · 浏览 {{ item.view_count }} 次
+          {% if kind == 'task' %}· 截止 {{ item.deadline | dt('%Y-%m-%d %H:%M') }}{% endif %}
+        </p>
+
+        <hr>
+
+        {# 业务字段 #}
+        <dl class="row small mb-3">
+          {% if kind == 'service' %}
+            <dt class="col-sm-3">服务方式</dt>
+            <dd class="col-sm-9">
+              {% if item.service_mode == 'online' %}线上{% elif item.service_mode == 'offline' %}线下{% else %}线上线下均可{% endif %}
+            </dd>
+            <dt class="col-sm-3">可服务时间</dt>
+            <dd class="col-sm-9">{{ item.available_time or '未填写' }}</dd>
+          {% elif kind == 'goods' %}
+            <dt class="col-sm-3">成色</dt>
+            <dd class="col-sm-9">
+              {% if item.condition == 'new' %}全新{% elif item.condition == 'like_new' %}几乎全新{% elif item.condition == 'good' %}良好{% else %}一般{% endif %}
+            </dd>
+            <dt class="col-sm-3">交易方式</dt>
+            <dd class="col-sm-9">
+              {% if item.trade_method == 'meetup' %}当面交易{% elif item.trade_method == 'pickup' %}上门自提{% else %}快递邮寄{% endif %}
+            </dd>
+          {% else %}
+            <dt class="col-sm-3">报酬类型</dt>
+            <dd class="col-sm-9">
+              {% if item.reward_type == 'cash' %}现金{% elif item.reward_type == 'points' %}积分{% else %}免费互助{% endif %}
+            </dd>
+            <dt class="col-sm-3">完成标准</dt>
+            <dd class="col-sm-9">{{ item.finish_standard or '未填写' }}</dd>
+          {% endif %}
+          <dt class="col-sm-3">地点</dt>
+          <dd class="col-sm-9">{{ item.location or '未填写' }}</dd>
+        </dl>
+
+        <div class="mb-3" style="white-space: pre-wrap;">{{ item.description }}</div>
+
+        {% if kind == 'service' and item.tag_list %}
+          <div class="mb-2">
+            {% for tag in item.tag_list %}
+              <span class="badge text-bg-light me-1">{{ tag }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {{ safety_notice() }}
+      </div>
+    </div>
+
+    {# 主操作区：第 4/7/8 步接上业务动作后启用 #}
+    <div class="card">
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2">
+          {% if kind == 'service' %}
+            <button class="btn btn-primary" disabled>预约服务</button>
+          {% elif kind == 'goods' %}
+            <button class="btn btn-primary" disabled>{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</button>
+          {% else %}
+            <button class="btn btn-primary" disabled>接单</button>
+          {% endif %}
+          <button class="btn btn-outline-secondary" disabled>收藏</button>
+          <button class="btn btn-outline-secondary" disabled>私信</button>
+          <button class="btn btn-outline-danger" disabled>举报</button>
+        </div>
+        <p class="small text-secondary mt-2 mb-0">
+          发布、预约、下单等写操作在第 4、6、7、8 步接入。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  {# 发布者卡片 #}
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">发布者</div>
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          {% if owner and owner.avatar_url %}
+            <img src="{{ owner.avatar_url }}" alt="头像" class="rounded-circle"
+                 width="48" height="48" style="object-fit: cover;">
+          {% else %}
+            <span class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center"
+                  style="width:48px;height:48px;font-size:1.3rem;">{{ owner.nickname[:1] if owner else '?' }}</span>
+          {% endif %}
+          <div>
+            <div class="fw-semibold">{{ owner.nickname if owner else '未知用户' }}</div>
+            <div class="small text-secondary">
+              {{ owner.college or '未填写学院' }}{% if owner and owner.grade %} · {{ owner.grade }} 级{% endif %}
+            </div>
+          </div>
+        </div>
+        <dl class="row small mb-0">
+          <dt class="col-5">信用分</dt>
+          <dd class="col-7">
+            {{ owner.credit_score if owner else 0 }}
+            <span class="badge text-bg-light ms-1">{{ owner.credit_level if owner else '' }}</span>
+          </dd>
+          <dt class="col-5">完成订单</dt>
+          <dd class="col-7">{{ owner_profile.completed_order_count if owner_profile else 0 }} 单</dd>
+          <dt class="col-5">平均评分</dt>
+          <dd class="col-7">{{ owner_profile.avg_rating if owner_profile and owner_profile.avg_rating else '暂无' }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">安全提示</div>
+      <div class="card-body small text-secondary">
+        <p class="mb-2">请在校内公共场所面交，先验货后付款，切勿提前转账。</p>
+        <p class="mb-0">
+          平台不提供资金担保。发现违规内容请
+          <a href="{{ url_for('main.prohibited') }}">查看违禁品规则</a>并举报。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
