@@ -44,12 +44,15 @@
 
       <div class="d-flex align-items-center gap-2">
         {% if current_user.is_authenticated %}
-          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.index') }}">
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('users.profile') }}">
             {{ current_user.nickname }}
           </a>
+          <form method="post" action="{{ url_for('auth.logout') }}" class="m-0">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">退出</button>
+          </form>
         {% else %}
-          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('main.index') }}">登录</a>
-          <a class="btn btn-sm btn-primary" href="{{ url_for('main.index') }}">注册</a>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('auth.login') }}">登录</a>
+          <a class="btn btn-sm btn-primary" href="{{ url_for('auth.register') }}">注册</a>
         {% endif %}
       </div>
     </div>

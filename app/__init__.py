@@ -85,15 +85,29 @@ def _init_extensions(app: Flask) -> None:
 
     @login_manager.unauthorized_handler
     def unauthorized():
+        """未登录访问受保护页面：跳登录页并带上来源地址，登录后跳回。"""
         if request.path.startswith("/api/"):
             return jsonify(build(40101, "请先登录")), 401
-        return render_template("errors/error.html", code=401, message="请先登录"), 401
+        from flask import redirect, url_for
+
+        return redirect(url_for("auth.login", next=request.full_path))
 
 
 def _register_blueprints(app: Flask) -> None:
+    from app.blueprints.auth.routes import auth_bp
     from app.blueprints.main.routes import main_bp
+    from app.blueprints.users.routes import users_bp
 
     app.register_blueprint(main_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(users_bp)
+
+    @app.before_request
+    def enforce_session_lifetime():
+        """FR-A04：会话滑动过期 + 绝对上限，超时强制登出。"""
+        from app.services import session_service
+
+        session_service.enforce_lifetime()
 
     @app.route("/uploads/<path:filename>")
     def uploaded_file(filename: str):

@@ -55,7 +55,9 @@ class BaseConfig:
     REMEMBER_COOKIE_SECURE = False
 
     # ---- CSRF ----
-    WTF_CSRF_TIME_LIMIT = timedelta(hours=2)
+    # 注意：Flask-WTF 要的是**秒数**（int），不是 timedelta，写错会在校验时抛
+    # TypeError 并返回 500。TestingConfig 会关掉 CSRF，所以要用 tests/test_csrf.py 守住。
+    WTF_CSRF_TIME_LIMIT = 2 * 60 * 60
 
     # ---- 上传（BR-12 / 8.5）----
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", str(UPLOAD_DIR))

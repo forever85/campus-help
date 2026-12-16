@@ -1,0 +1,34 @@
+{# 表单字段宏。统一错误提示样式：字段旁提示 + 保留已填内容（SRS 9.3-1）。 #}
+
+{% macro error_alert(error) %}
+{% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+{% endif %}
+{% endmacro %}
+
+{% macro render_field(field, autocomplete=None, type=None) %}
+<div class="mb-3">
+  <label class="form-label" for="{{ field.id }}">{{ field.label.text }}</label>
+  {% set kwargs = {} %}
+  {% if autocomplete %}{% set _ = kwargs.update(autocomplete=autocomplete) %}{% endif %}
+  {% if type %}{% set _ = kwargs.update(type=type) %}{% endif %}
+  {{ field(class="form-control" ~ (" is-invalid" if field.errors else ""), **kwargs) }}
+  {% if field.errors %}
+    <div class="invalid-feedback d-block">
+      {% for error in field.errors %}{{ error }}{% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro render_checkbox(field) %}
+<div class="form-check mb-3">
+  {{ field(class="form-check-input" ~ (" is-invalid" if field.errors else "")) }}
+  <label class="form-check-label" for="{{ field.id }}">{{ field.label.text }}</label>
+  {% if field.errors %}
+    <div class="invalid-feedback d-block">
+      {% for error in field.errors %}{{ error }}{% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}

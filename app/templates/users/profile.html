@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_field %}
+{% block page_title %}个人资料{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card mb-4">
+      <div class="card-header bg-white fw-semibold">我的资料</div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-3">昵称</dt><dd class="col-sm-9">{{ current_user.nickname }}</dd>
+          <dt class="col-sm-3">学号</dt><dd class="col-sm-9">{{ current_user.student_no }}</dd>
+          <dt class="col-sm-3">学院</dt><dd class="col-sm-9">{{ current_user.college or '未填写' }}</dd>
+          <dt class="col-sm-3">信用分</dt>
+          <dd class="col-sm-9">{{ current_user.credit_score }}（{{ current_user.credit_level }}）</dd>
+          <dt class="col-sm-3">账号状态</dt><dd class="col-sm-9">{{ current_user.status }}</dd>
+        </dl>
+        <p class="small text-secondary mt-3 mb-0">
+          资料编辑、头像、联系方式等在第 9 步（FR-B）补齐。
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">修改密码</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('users.change_password') }}" novalidate>
+          {{ form.hidden_tag() }}
+          {{ render_field(form.old_password, autocomplete="current-password") }}
+          {{ render_field(form.password, autocomplete="new-password") }}
+          {{ render_field(form.password2, autocomplete="new-password") }}
+          <button type="submit" class="btn btn-primary">确认修改</button>
+        </form>
+        <p class="small text-secondary mt-3 mb-0">
+          修改成功后需要重新登录。新密码 8—32 位且同时包含字母和数字。
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
