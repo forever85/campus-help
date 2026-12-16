@@ -145,7 +145,7 @@ def publish():
             )
 
         flash("已提交，等待管理员审核", "success")
-        return redirect(url_for("users.profile"))
+        return redirect(url_for("users.posts"))
 
     return render_template("services/publish.html", form=form)
 
@@ -194,7 +194,7 @@ def edit(service_id: int):
             return render_template("services/publish.html", form=form), 400
 
         flash("已保存，修改后的内容需重新审核", "success")
-        return redirect(url_for("users.profile"))
+        return redirect(url_for("users.posts"))
 
     return render_template("services/publish.html", form=form, editing=service)
 
@@ -221,7 +221,7 @@ def offline(service_id: int):
     transition_content(service, "offline", operator_id=current_user.id, action="offline")
     db.session.commit()
     flash("已下架", "success")
-    return redirect(url_for("users.profile"))
+    return redirect(url_for("users.posts"))
 
 
 @services_bp.route("/services/<int:service_id>/resubmit", methods=["POST"])
@@ -241,12 +241,12 @@ def resubmit(service_id: int):
 
     if service.status not in ("rejected", "offline"):
         flash("当前状态不需要重新提交", "error")
-        return redirect(url_for("users.profile"))
+        return redirect(url_for("users.posts"))
 
     transition_content(service, "pending", operator_id=current_user.id, action="resubmit")
     db.session.commit()
     flash("已重新提交，等待审核", "success")
-    return redirect(url_for("users.profile"))
+    return redirect(url_for("users.posts"))
 
 
 @services_bp.route("/services/<int:service_id>/delete", methods=["POST"])
@@ -263,9 +263,9 @@ def delete(service_id: int):
         publish_service.assert_can_delete("service", service.id)
     except PermissionDenied as exc:
         flash(exc.message, "error")
-        return redirect(url_for("users.profile"))
+        return redirect(url_for("users.posts"))
 
     transition_content(service, "deleted", operator_id=current_user.id, action="delete")
     db.session.commit()
     flash("已删除", "success")
-    return redirect(url_for("users.profile"))
+    return redirect(url_for("users.posts"))

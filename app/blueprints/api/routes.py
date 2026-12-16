@@ -305,3 +305,47 @@ def order_logs(order_id: int):
         if row["created_at"] is not None:
             row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M:%S")
     return ok(timeline)
+
+
+# ------------------------------------------------------------
+# 悬赏任务（SRS 8.3）
+# ------------------------------------------------------------
+@api_bp.route("/api/tasks/<int:task_id>/accept", methods=["POST"])
+@login_required
+def task_accept(task_id: int):
+    """接单（FR-E04）。条件更新保证并发下只有一人成功。"""
+    order = order_service.accept_task(task_id, current_user.id)
+    return ok({"order_id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/tasks/<int:task_id>/submit", methods=["POST"])
+@login_required
+def task_submit(task_id: int):
+    """提交完成（FR-E05）。接单者把订单推进到待确认完成。"""
+    order = _task_order(task_id, ("active",))
+    order_service.complete(order.id, current_user.id)
+    return ok({"order_id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/tasks/<int:task_id>/confirm", methods=["POST"])
+@login_required
+def task_confirm(task_id: int):
+    """确认完成（FR-E06）。发布者确认后任务完成。"""
+    order = _task_order(task_id, ("confirming",))
+    order_service.complete(order.id, current_user.id)
+    return ok({"order_id": order.id, "status": order.status})
+
+
+def _task_order(task_id: int, statuses: tuple[str, ...]):
+    """取这个任务当前那笔订单。"""
+    from app.extensions import db
+    from app.models import Order
+
+    order = (
+        db.session.query(Order)
+        .filter(Order.biz_type == "task", Order.biz_id == task_id, Order.status.in_(statuses))
+        .first()
+    )
+    if order is None:
+        raise ValidationError("没有可操作的进行中任务订单")
+    return order

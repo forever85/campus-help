@@ -43,18 +43,41 @@ def render_list(kind: str):
 
 
 def render_detail(kind: str, content_id: int):
-    """详情页。content_id 不存在或不可见时给 404。"""
+    """详情页。
+
+    404 的判定口径：
+      * 不存在、或已软删除 -> 404；
+      * 待审核/已驳回 -> 只有发布者和管理员能看，其他人 404（BR-03 先审后发）；
+      * 已下架 -> 发布者和管理员能看，其他人 404（BR-14 前台不可见）；
+      * 其余状态（在架、已接单、已完成、已过期、已取消等）一律放行，
+        页面自己按状态提示。任务尤其需要——订单页要能点回关联任务。
+    """
+    from flask import abort
+    from flask_login import current_user
+
+    from app.models import Goods, Service, Task
     from app.utils.errors import NotFound
 
     model = {"service": Service, "goods": Goods, "task": Task}[kind]
 
     item = db.session.get(model, content_id)
-    if item is None or not item.is_visible:
+    if item is None or item.deleted_at is not None:
         raise NotFound("内容不存在或已被删除")
 
-    # 浏览量 +1
-    item.view_count = (item.view_count or 0) + 1
-    db.session.commit()
+    owner_id = getattr(item, "user_id", None) or getattr(item, "publisher_id", None)
+    viewer = current_user if current_user.is_authenticated else None
+    is_owner = viewer is not None and owner_id == viewer.id
+    is_staff = viewer is not None and getattr(viewer, "is_admin", False)
+
+    # 只有发布者与管理员可见的状态
+    private_statuses = {"pending", "rejected", "offline"}
+    if item.status in private_statuses and not (is_owner or is_staff):
+        raise NotFound("内容不存在或已被删除")
+
+    # 浏览量 +1（只对前台可见的计数，避免发布者反复刷新自己的草稿刷数）
+    if item.status not in private_statuses:
+        item.view_count = (item.view_count or 0) + 1
+        db.session.commit()
 
     owner = item.user if kind != "task" else item.publisher
     owner_profile = _owner_profile(owner)
@@ -66,6 +89,7 @@ def render_detail(kind: str, content_id: int):
         owner=owner,
         owner_profile=owner_profile,
         categories=catalog_service.category_options(BIZ_CATEGORY[kind]),
+        is_owner=is_owner,
     )
 
 

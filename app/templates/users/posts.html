@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "components/content_card.html" import empty_state %}
+
+{% block page_title %}我的发布{% endblock %}
+
+{# 每个 item 的 url_for 参数名不同（service_id / goods_id / task_id），
+   用宏按 kind 分派，避免在模板里拼动态关键字参数。 #}
+
+{% macro detail_url(kind, item) %}
+  {% if kind == 'service' %}{{ url_for('services.detail', service_id=item.id) }}
+  {% elif kind == 'goods' %}{{ url_for('goods.detail', goods_id=item.id) }}
+  {% else %}{{ url_for('tasks.detail', task_id=item.id) }}{% endif %}
+{% endmacro %}
+
+{% macro edit_url(kind, item) %}
+  {% if kind == 'service' %}{{ url_for('services.edit', service_id=item.id) }}
+  {% elif kind == 'goods' %}{{ url_for('goods.edit', goods_id=item.id) }}
+  {% else %}{{ url_for('tasks.edit', task_id=item.id) }}{% endif %}
+{% endmacro %}
+
+{% macro offline_url(kind, item) %}
+  {% if kind == 'service' %}{{ url_for('services.offline', service_id=item.id) }}
+  {% else %}{{ url_for('goods.offline', goods_id=item.id) }}{% endif %}
+{% endmacro %}
+
+{% macro resubmit_url(kind, item) %}
+  {% if kind == 'service' %}{{ url_for('services.resubmit', service_id=item.id) }}
+  {% else %}{{ url_for('goods.resubmit', goods_id=item.id) }}{% endif %}
+{% endmacro %}
+
+{% macro delete_url(kind, item) %}
+  {% if kind == 'service' %}{{ url_for('services.delete', service_id=item.id) }}
+  {% elif kind == 'goods' %}{{ url_for('goods.delete', goods_id=item.id) }}
+  {% else %}{{ url_for('tasks.delete', task_id=item.id) }}{% endif %}
+{% endmacro %}
+
+
+{% macro post_row(item, kind, status_labels) %}
+<div class="card mb-2">
+  <div class="card-body py-2">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+      <div class="min-vw-0">
+        <div class="fw-semibold text-truncate">
+          <a class="text-decoration-none text-dark" href="{{ detail_url(kind, item) }}">{{ item.title }}</a>
+        </div>
+        <div class="small text-secondary">
+          {{ item.created_at | dt('%Y-%m-%d %H:%M') }}
+          · 浏览 {{ item.view_count }}
+          {% if item.favorite_count is defined %}· 收藏 {{ item.favorite_count }}{% endif %}
+          {% if item.reject_reason %}
+            · <span class="text-danger">驳回理由：{{ item.reject_reason }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <span class="status-badge text-bg-light text-nowrap">{{ status_labels.get(item.status, item.status) }}</span>
+    </div>
+
+    <div class="d-flex flex-wrap gap-1 mt-2">
+      {% if item.status in ('pending', 'online', 'on_sale', 'open', 'rejected', 'offline') %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ edit_url(kind, item) }}">编辑</a>
+      {% endif %}
+
+      {% if item.status in ('online', 'on_sale') %}
+        <form method="post" class="m-0" action="{{ offline_url(kind, item) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-secondary" type="submit"
+                  data-confirm="下架后前台不可见，确认下架？">下架</button>
+        </form>
+      {% endif %}
+
+      {% if kind != 'task' and item.status in ('rejected', 'offline') %}
+        <form method="post" class="m-0" action="{{ resubmit_url(kind, item) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-primary" type="submit">重新提交</button>
+        </form>
+      {% endif %}
+
+      {% if kind == 'task' and item.status in ('pending', 'rejected', 'open') %}
+        <form method="post" class="m-0" action="{{ url_for('tasks.cancel', task_id=item.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger" type="submit"
+                  data-confirm="确认取消这个任务？">取消任务</button>
+        </form>
+      {% endif %}
+
+      <form method="post" class="m-0" action="{{ delete_url(kind, item) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger" type="submit"
+                data-confirm="删除后前台不可见（软删除），确认？">删除</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">我的发布</h1>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('users.profile') }}">返回个人资料</a>
+</div>
+
+<ul class="nav nav-pills mb-3 small" role="tablist">
+  {% for kind, info in kinds.items() %}
+    <li class="nav-item">
+      <button class="nav-link {{ 'active' if loop.first }}" data-bs-toggle="pill"
+              data-bs-target="#tab-{{ kind }}" type="button" role="tab">
+        {{ info['label'] }}
+        <span class="badge text-bg-light ms-1">
+          {% if kind == 'service' %}{{ services | length }}
+          {% elif kind == 'goods' %}{{ goods | length }}
+          {% else %}{{ tasks | length }}{% endif %}
+        </span>
+      </button>
+    </li>
+  {% endfor %}
+</ul>
+
+<div class="tab-content">
+  {% for kind, info in kinds.items() %}
+    {% set items = services if kind == 'service' else (goods if kind == 'goods' else tasks) %}
+    <div class="tab-pane fade {{ 'show active' if loop.first }}" id="tab-{{ kind }}" role="tabpanel">
+      {% if items %}
+        {% for item in items %}
+          {{ post_row(item, kind, status_labels) }}
+        {% endfor %}
+      {% else %}
+        <div class="card">
+          {{ empty_state('还没有发布' + info['label'],
+                         '从列表页右上角点“发布”开始。',
+                         url_for(info['prefix'] ~ '.list'), '去发布') }}
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

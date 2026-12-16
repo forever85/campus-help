@@ -12,14 +12,18 @@
         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
           <h1 class="h4 mb-0">{{ item.title }}</h1>
           {# 9.3-8：状态标签必须带文字 #}
+          {% set status_text = {
+            'pending': '待审核', 'online': '已上架', 'on_sale': '在售',
+            'reserved': '已预订', 'sold': '已售出', 'open': '待接单',
+            'taken': '进行中', 'submitted': '待确认', 'completed': '已完成',
+            'offline': '已下架', 'rejected': '已驳回', 'cancelled': '已取消',
+            'expired': '已过期', 'deleted': '已删除'
+          }.get(item.status, item.status) %}
           <span class="status-badge text-bg-light">
-            {% if kind == 'service' %}
-              {% if item.status == 'online' %}已上架{% elif item.status == 'offline' %}已下架{% else %}{{ item.status }}{% endif %}
-            {% elif kind == 'goods' %}
-              {% if item.trade_type == 'buy' %}求购{% else %}出售{% endif %}
-              · {% if item.status == 'on_sale' %}{% if item.trade_type == 'buy' %}可响应{% else %}在售{% endif %}{% else %}{{ item.status }}{% endif %}
+            {% if kind == 'goods' and item.status == 'on_sale' %}
+              {{ '求购 · 可响应' if item.trade_type == 'buy' else '出售 · 在售' }}
             {% else %}
-              {% if item.status == 'open' %}待接单{% else %}{{ item.status }}{% endif %}
+              {{ status_text }}
             {% endif %}
           </span>
         </div>
@@ -33,7 +37,7 @@
             {% else %}
               <span class="price fs-4">¥{{ item.reward_cents | yuan_short }}</span>
             {% endif %}
-          {% else %}
+          {% elif kind == 'service' %}
             {% if item.price_type == 'free' %}
               <span class="price fs-4 price-free">免费</span>
             {% elif item.price_type == 'negotiable' %}
@@ -41,7 +45,10 @@
             {% else %}
               <span class="price fs-4">¥{{ item.price_cents | yuan_short }}</span>
             {% endif %}
-            {% if kind == 'goods' and item.original_price_cents %}
+          {% else %}
+            {# 商品只有一口价，没有免费/面议 #}
+            <span class="price fs-4">¥{{ item.price_cents | yuan_short }}</span>
+            {% if item.original_price_cents %}
               <span class="text-secondary text-decoration-line-through ms-2">
                 ¥{{ item.original_price_cents | yuan_short }}
               </span>
@@ -116,9 +123,31 @@
                  href="{{ url_for('auth.login', next=request.full_path) }}">预约服务</a>
             {% endif %}
           {% elif kind == 'goods' %}
-            <button class="btn btn-primary" disabled>{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</button>
+            {# FR-D05：出售点“我想要”，求购点“供货请联系我”；已预订/已售出后置灰 #}
+            {% if item.status != 'on_sale' %}
+              <button class="btn btn-primary" disabled>
+                {% if item.status == 'reserved' %}已被预订
+                {% elif item.status == 'sold' %}已售出
+                {% else %}当前不可下单{% endif %}
+              </button>
+            {% elif not current_user.is_authenticated %}
+              <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.full_path) }}">{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</a>
+            {% elif current_user.id == item.user_id %}
+              <button class="btn btn-primary" disabled>这是你发布的信息</button>
+            {% else %}
+              <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#orderModal">{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</button>
+            {% endif %}
           {% else %}
-            <button class="btn btn-primary" disabled>接单</button>
+            {# FR-E04：接单是原子操作，接单即建单 #}
+            {% if item.status != 'open' %}
+              <button class="btn btn-primary" disabled>{{ '任务已结束' if item.status in ('taken','submitted','completed','cancelled','expired') else '当前不可接单' }}</button>
+            {% elif not current_user.is_authenticated %}
+              <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.full_path) }}">接单</a>
+            {% elif current_user.id == item.publisher_id %}
+              <button class="btn btn-primary" disabled>这是你发布的任务</button>
+            {% else %}
+              <button class="btn btn-primary" id="acceptTaskBtn">接单</button>
+            {% endif %}
           {% endif %}
           <button class="btn btn-outline-secondary" disabled>收藏</button>
           <button class="btn btn-outline-secondary" disabled>私信</button>
@@ -181,6 +210,38 @@
   </div>
 </div>
 
+{# ---- 下单弹窗（FR-D05） ---- #}
+{% if kind == 'goods' and current_user.is_authenticated %}
+<div class="modal fade" id="orderModal" tabindex="-1" aria-labelledby="orderModalLabel"
+     aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="goodsOrderForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="orderModalLabel">{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }} · {{ item.title }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-secondary">
+            提交后这条信息会标记为“已预订”，对方确认后双方即可看到联系方式。
+          </p>
+          <div class="mb-3">
+            <label class="form-label" for="orderMessage">留言（可选）</label>
+            <textarea class="form-control" id="orderMessage" name="message" rows="3" maxlength="500"
+                      placeholder="例如：什么时候方便交易、能否小刀"></textarea>
+          </div>
+          <div class="alert alert-danger d-none" data-order-error></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">提交</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {# ---- 预约弹窗（FR-C06） ---- #}
 {% if kind == 'service' and current_user.is_authenticated %}
 <div class="modal fade" id="bookingModal" tabindex="-1" aria-labelledby="bookingModalLabel"
@@ -223,6 +284,49 @@
 {% endblock %}
 
 {% block scripts %}
+{% if kind == 'goods' and current_user.is_authenticated %}
+<script>
+  (function () {
+    var form = document.getElementById('goodsOrderForm');
+    if (!form) return;
+    var errorBox = form.querySelector('[data-order-error]');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      errorBox.classList.add('d-none');
+      apiRequest('/api/orders', {
+        method: 'POST',
+        body: {
+          biz_type: 'goods',
+          biz_id: {{ item.id }},
+          message: document.getElementById('orderMessage').value
+        }
+      }).then(function (data) {
+        window.location.href = '/orders/' + data.id;
+      }).catch(function (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('d-none');
+      });
+    });
+  })();
+</script>
+{% endif %}
+{% if kind == 'task' and current_user.is_authenticated and item.status == 'open' and current_user.id != item.publisher_id %}
+<script>
+  (function () {
+    var btn = document.getElementById('acceptTaskBtn');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      apiRequest('/api/tasks/{{ item.id }}/accept', { method: 'POST' })
+        .then(function (data) { window.location.href = '/orders/' + data.id; })
+        .catch(function (err) {
+          showToast(err.message, 'danger');
+          btn.disabled = false;
+        });
+    });
+  })();
+</script>
+{% endif %}
 {% if kind == 'service' and current_user.is_authenticated %}
 <script>
   (function () {

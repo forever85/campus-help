@@ -55,6 +55,15 @@ body {
   min-height: 44px;
 }
 
+/* 锚点形式的按钮（<a class="btn">）是 inline-block，
+   撑到 44px 后文字会贴在顶部；<button class="btn"> 的内容浏览器默认居中，
+   所以顶栏里只有 <a> 那几个看起来没对齐。用 flex 统一居中。 */
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* 9.4：阴影克制 */
 .shadow-sm { box-shadow: 0 1px 2px rgba(15, 23, 42, .05) !important; }
 
