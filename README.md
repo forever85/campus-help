@@ -77,7 +77,7 @@ campus-help/
 |---|---|---|---|
 | 0 | 基座：应用工厂、配置、21 表 ORM 模型、统一响应/分页/权限/状态机/校验、模板布局 | — | ✅ |
 | 1 | 账号与认证：注册、登录、登出、会话与记住我、登录安全、账号状态 | FR-A01—A04、A07—A09、A10 | ✅ |
-| 2 | 公共底座：图片上传、敏感词、分类/校区、分页组件 | FR-L | ⬜ |
+| 2 | 公共底座：图片上传、敏感词、分类/校区、分页组件、协议与规则页 | FR-L01—L03、L05、L06、TC-10 | ✅ |
 | 3 | 首页聚合与列表页骨架、搜索 | FR-I | ⬜ |
 | 4 | 技能服务：发布、详情、列表、预约 | FR-C | ⬜ |
 | 5 | 管理后台：审核队列、公告、用户管理 | FR-K | ⬜ |
@@ -99,6 +99,8 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 | `tests/test_utils.py` | — | 金额、分页、校验、状态机、响应结构 |
 | `tests/test_csrf.py` | — | CSRF 防护（单独开一个启用 CSRF 的应用） |
 | `tests/test_auth.py` | TC-01、TC-02、TC-13 | 注册登录、锁定限流、会话与记住我 |
+| `tests/test_upload.py` | TC-10 | 上传白名单、魔数校验、大小限制、UUID 命名、归属校验 |
+| `tests/test_pages.py` | TC-15 | 协议与规则页、错误页不泄露堆栈、接口结构、客户端隔离 |
 
 ---
 
@@ -143,6 +145,28 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 - 标题格式统一「页面名 · 校园帮」；主色蓝绿；状态标签必须带文字，不能只靠颜色区分。
 - 删除、下架、封禁、扣分等操作加 `data-confirm="..."` 做二次确认。
 - 列表页三态齐全：正常、空状态、错误。
+
+---
+
+## 数据库结构变更
+
+`database/schema.sql` 是结构的唯一来源。改结构走这条链路：
+
+1. 在 `database/migrations/` 新增 `NNN_xxx.sql`（编号 = 迁移后的 `PRAGMA user_version`，
+   先跑 `python database/migrate.py --status` 确认下一个可用编号）。
+2. 迁移文件里用 `BEGIN TRANSACTION;` … `COMMIT;` 包住全部语句——
+   `sqlite3.executescript()` 执行前会隐式提交，`migrate.py` 代劳不了。
+3. 同步修改 `database/schema.sql`、ORM 模型、`database/数据字典.md`
+   （`python database/generate_data_dictionary.py` 重新生成）、`database/数据库设计说明.md`。
+4. 需求文档若受影响，走修订记录更新版本号与受影响章节。
+5. 跑完四条自检命令。
+
+### 变更记录
+
+| 版本 | 迁移 | 说明 |
+|---|---|---|
+| V1.1 | `002_add_governance_tables.sql` | 校区、敏感词库、拉黑、登录尝试四张表；services/goods/tasks 增加 campus_id；reviews 增加 dimension_scores；users.role 扩展 auditor / support |
+| V1.2 | `003_add_images_user_id.sql` | images 增加 user_id 记录上传者，`target_id = 0` 表示尚未绑定到内容——否则 8.3 的“删除已上传但未提交的图片”无法校验归属（10.2 越权要求）。需求文档同步升到 V1.3 |
 
 ---
 

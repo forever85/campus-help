@@ -71,6 +71,11 @@
       { 'Accept': 'application/json' },
       config.headers || {}
     );
+    // /api/* 的写操作同样要过 CSRF（10.2），令牌来自 base.html 的 meta 标签
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) {
+      config.headers['X-CSRFToken'] = meta.content;
+    }
     if (config.body && !(config.body instanceof FormData)) {
       config.headers['Content-Type'] = 'application/json';
       config.body = JSON.stringify(config.body);

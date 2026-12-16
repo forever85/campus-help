@@ -94,13 +94,17 @@ def _init_extensions(app: Flask) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
+    from app.blueprints.api.routes import api_bp
     from app.blueprints.auth.routes import auth_bp
     from app.blueprints.main.routes import main_bp
+    from app.blueprints.uploads.routes import uploads_bp
     from app.blueprints.users.routes import users_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(users_bp)
+    app.register_blueprint(uploads_bp)
+    app.register_blueprint(api_bp)
 
     @app.before_request
     def enforce_session_lifetime():
@@ -130,13 +134,13 @@ def _register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(403)
     def handle_403(exc):
-        return render_template("errors/error.html", code=403, message="你没有权限访问该页面"), 403
+        return render_template("errors/403.html"), 403
 
     @app.errorhandler(404)
     def handle_404(exc):
         if request.path.startswith("/api/"):
             return jsonify(build(40401, "内容不存在或已被删除")), 404
-        return render_template("errors/error.html", code=404, message="页面不存在"), 404
+        return render_template("errors/404.html"), 404
 
     @app.errorhandler(413)
     def handle_413(exc):
@@ -148,9 +152,10 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(500)
     def handle_500(exc):  # pragma: no cover - 依赖真实异常
         db.session.rollback()
+        # FR-L05：错误页不泄露堆栈、SQL、路径
         if request.path.startswith("/api/"):
             return jsonify(build(50001, "系统开小差了，请稍后再试")), 500
-        return render_template("errors/error.html", code=50001, message="系统开小差了，请稍后再试"), 500
+        return render_template("errors/500.html"), 500
 
 
 def _register_template_helpers(app: Flask) -> None:

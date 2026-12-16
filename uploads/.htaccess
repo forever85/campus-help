@@ -1,0 +1,19 @@
+# 上传目录禁止执行脚本（BR-12）。
+# Apache：关闭 PHP 解析、禁止脚本处理器。
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .pht .phar
+RemoveType .php .phtml .php3 .php4 .php5 .php7 .pht .phar
+Options -ExecCGI -Indexes
+AddType text/plain .php .phtml .phar
+
+# Nginx 部署时在 server 块里加：
+#   location ^~ /uploads/ {
+#       root /path/to/project;
+#       location ~ \.php$ { return 403; }
+#       add_header X-Content-Type-Options nosniff;
+#   }

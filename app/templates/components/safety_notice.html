@@ -1,0 +1,10 @@
+{# 交易安全提示。FR-L02：商品/服务详情、下单页、订单页都要展示。
+   文案固定，不要随意改（SRS 9.4）。 #}
+
+{% macro safety_notice(compact=false) %}
+<div class="alert alert-warning border-0 small {{ 'py-2 mb-2' if compact else 'mb-3' }}" role="alert">
+  <i class="bi bi-shield-exclamation me-1"></i>
+  请在校内公共场所面交，先验货后付款，切勿提前转账。
+  平台不提供资金担保，沟通与交易请留意保护个人信息。
+</div>
+{% endmacro %}

@@ -1,0 +1,41 @@
+{# 分页组件。用法：{{ render_pagination(page, 'services.list', extra={'category_id': 3}) }}
+   9.3-4：列表页三态齐全——正常、空状态、错误；分页显示总数与页码。 #}
+
+{% macro render_pagination(page, endpoint, extra={}) %}
+{% if page and page.pages > 1 %}
+<nav aria-label="分页导航" class="mt-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <p class="small text-secondary mb-0">
+      共 {{ page.total }} 条，第 {{ page.page }} / {{ page.pages }} 页
+    </p>
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item {{ 'disabled' if not page.has_prev }}">
+        <a class="page-link"
+           href="{{ url_for(endpoint, page=page.prev_num, **extra) }}"
+           {% if not page.has_prev %}tabindex="-1" aria-disabled="true"{% endif %}>上一页</a>
+      </li>
+      {% for number in range(1, page.pages + 1) %}
+        {% if number == page.page %}
+          <li class="page-item active" aria-current="page">
+            <span class="page-link">{{ number }}</span>
+          </li>
+        {% elif number <= 2 or number > page.pages - 2 or (number - page.page) | abs <= 2 %}
+          <li class="page-item">
+            <a class="page-link" href="{{ url_for(endpoint, page=number, **extra) }}">{{ number }}</a>
+          </li>
+        {% elif number == 3 or number == page.pages - 2 %}
+          <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% endif %}
+      {% endfor %}
+      <li class="page-item {{ 'disabled' if not page.has_next }}">
+        <a class="page-link"
+           href="{{ url_for(endpoint, page=page.next_num, **extra) }}"
+           {% if not page.has_next %}tabindex="-1" aria-disabled="true"{% endif %}>下一页</a>
+      </li>
+    </ul>
+  </div>
+</nav>
+{% elif page and page.total %}
+<p class="small text-secondary mt-3 mb-0">共 {{ page.total }} 条</p>
+{% endif %}
+{% endmacro %}

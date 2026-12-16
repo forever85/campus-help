@@ -15,6 +15,30 @@ def index():
     return render_template("main/index.html", stats=_home_stats())
 
 
+@main_bp.route("/terms")
+def terms():
+    """用户协议（FR-L01）。"""
+    return render_template("main/terms.html")
+
+
+@main_bp.route("/privacy")
+def privacy():
+    """隐私政策（FR-L01）。"""
+    return render_template("main/privacy.html")
+
+
+@main_bp.route("/prohibited")
+def prohibited():
+    """违禁品规则页（FR-L03）。"""
+    return render_template("main/prohibited.html")
+
+
+@main_bp.route("/help")
+def help_page():
+    """帮助中心（FR-L06）。"""
+    return render_template("main/help.html")
+
+
 @main_bp.route("/health")
 def health():
     """健康检查：数据库连通性 + 关键表数量。给部署和测试用。"""

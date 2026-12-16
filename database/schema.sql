@@ -1,5 +1,5 @@
 -- ============================================================
--- 校园帮 · SQLite 数据库结构（V1.1）
+-- 校园帮 · SQLite 数据库结构（V1.2）
 -- 适用：全班共建一套系统 / 10 周课程项目
 -- 说明：
 --   1. 本文件是数据库结构的唯一来源（Single Source of Truth）。
@@ -10,12 +10,14 @@
 --   6. V1.1 变更：新增 campuses / sensitive_words / user_blocks / login_attempts
 --      四张表，services/goods/tasks 增加 campus_id，reviews 增加 dimension_scores。
 --      迁移脚本见 database/migrations/002_add_governance_tables.sql。
+--   7. V1.2 变更：images 增加 user_id，用于上传归属校验（删除/排序未提交图片）。
+--      迁移脚本见 database/migrations/003_add_images_user_id.sql。
 -- ============================================================
 
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 BEGIN TRANSACTION;
 
@@ -462,6 +464,9 @@ CREATE INDEX idx_announcements_public ON announcements (status, is_top DESC, pub
 
 -- ------------------------------------------------------------
 -- 16. 图片附件（多态）
+--    target_type + target_id 定位所属对象；
+--    target_id = 0 表示“已上传但尚未绑定到内容”；
+--    user_id 记录上传者，用于删除/排序接口的归属校验（迁移 003）。
 -- ------------------------------------------------------------
 CREATE TABLE images (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -470,10 +475,14 @@ CREATE TABLE images (
     target_id   INTEGER NOT NULL,
     url         TEXT    NOT NULL,
     sort_order  INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    user_id     INTEGER,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+
+    FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
 CREATE INDEX idx_images_target ON images (target_type, target_id, sort_order);
+CREATE INDEX idx_images_user ON images (user_id, target_type, target_id);
 
 -- ------------------------------------------------------------
 -- 17. 后台操作日志

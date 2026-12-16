@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block page_title %}服务出错了{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+  <p class="display-6 fw-bold text-secondary">500</p>
+  <h1 class="h4 mb-3">系统开小差了</h1>
+  <p class="text-secondary mb-4">
+    服务器处理请求时出了点问题，请稍后重试。如果一直出现，请联系管理员。
+  </p>
+  <a class="btn btn-primary" href="{{ url_for('main.index') }}">返回首页</a>
+</div>
+{% endblock %}

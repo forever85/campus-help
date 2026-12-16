@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block page_title %}没有权限{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+  <p class="display-6 fw-bold text-secondary">403</p>
+  <h1 class="h4 mb-3">你没有权限访问该页面</h1>
+  <p class="text-secondary mb-4">
+    可能的原因：内容属于其他用户、账号处于受限状态，或者操作超出你的角色范围。
+  </p>
+  <a class="btn btn-primary" href="{{ url_for('main.index') }}">返回首页</a>
+</div>
+{% endblock %}

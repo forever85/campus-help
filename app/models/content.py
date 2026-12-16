@@ -227,10 +227,17 @@ class Task(TimestampMixin, db.Model):
 
 
 class Image(CreatedAtMixin, db.Model):
-    """图片附件（多态）。target_type + target_id 定位所属对象。"""
+    """图片附件（多态）。
+
+    target_type + target_id 定位所属对象；target_id = 0 表示“已上传但尚未绑定到内容”。
+    user_id 记录上传者，删除/排序接口据此校验归属（迁移 003）。
+    """
 
     __tablename__ = "images"
-    __table_args__ = (Index("idx_images_target", "target_type", "target_id", "sort_order"),)
+    __table_args__ = (
+        Index("idx_images_target", "target_type", "target_id", "sort_order"),
+        Index("idx_images_user", "user_id", "target_type", "target_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     target_type: Mapped[str] = mapped_column(
@@ -240,4 +247,7 @@ class Image(CreatedAtMixin, db.Model):
     url: Mapped[str] = mapped_column(Text, nullable=False)
     sort_order: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
+    )
+    user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="CASCADE"), nullable=True
     )
