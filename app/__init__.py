@@ -105,6 +105,7 @@ def _register_blueprints(app: Flask) -> None:
     from app.blueprints.auth.routes import auth_bp
     from app.blueprints.goods.routes import goods_bp
     from app.blueprints.main.routes import main_bp
+    from app.blueprints.orders.routes import orders_bp
     from app.blueprints.search.routes import search_bp
     from app.blueprints.services.routes import services_bp
     from app.blueprints.tasks.routes import tasks_bp
@@ -121,6 +122,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(goods_bp)
     app.register_blueprint(tasks_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(orders_bp)
 
     @app.before_request
     def enforce_session_lifetime():

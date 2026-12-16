@@ -53,6 +53,9 @@
               管理后台
             </a>
           {% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('orders.my_orders') }}">
+            我的订单
+          </a>
           <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('users.profile') }}">
             {{ current_user.nickname }}
           </a>

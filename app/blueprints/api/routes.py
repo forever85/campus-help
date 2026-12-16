@@ -240,3 +240,68 @@ def admin_stats():
             "order_trend": admin_stats_service.order_trend(),
         }
     )
+
+
+# ------------------------------------------------------------
+# 订单操作（SRS 8.3）
+# ------------------------------------------------------------
+def _order_payload(order_id: int):
+    from app.models import Order
+    from app.extensions import db
+
+    order = db.session.get(Order, order_id)
+    if order is None:
+        raise ValidationError("订单不存在")
+    return order
+
+
+@api_bp.route("/api/orders/<int:order_id>/confirm", methods=["POST"])
+@login_required
+def order_confirm(order_id: int):
+    """确认订单。"""
+    order = order_service.confirm(order_id, current_user.id)
+    return ok({"id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/orders/<int:order_id>/complete", methods=["POST"])
+@login_required
+def order_complete(order_id: int):
+    """发起或确认完成。"""
+    order = order_service.complete(order_id, current_user.id)
+    return ok({"id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/orders/<int:order_id>/cancel", methods=["POST"])
+@login_required
+def order_cancel(order_id: int):
+    """取消订单，必须填原因。"""
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    order = order_service.cancel(
+        order_id, current_user.id, (payload.get("reason") or "").strip()
+    )
+    return ok({"id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/orders/<int:order_id>/appeal", methods=["POST"])
+@login_required
+def order_appeal(order_id: int):
+    """发起申诉。"""
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    order = order_service.appeal(
+        order_id, current_user.id, (payload.get("reason") or "").strip()
+    )
+    return ok({"id": order.id, "status": order.status})
+
+
+@api_bp.route("/api/orders/<int:order_id>/logs")
+@login_required
+def order_logs(order_id: int):
+    """订单状态时间线。参与方才能看。"""
+    order = _order_payload(order_id)
+    order_service.require_participant(order, current_user.id)
+
+    timeline = order_service.order_timeline(order)
+    for row in timeline:
+        if row["created_at"] is not None:
+            row["created_at"] = row["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+    return ok(timeline)

@@ -1,0 +1,102 @@
+{# 订单状态标签与状态条。三类业务共用。 #}
+
+{% macro order_status_badge(status) %}
+  {% set mapping = {'pending': ('待确认', 'warning'), 'active': ('进行中', 'info'),
+                    'confirming': ('待确认完成', 'primary'), 'completed': ('已完成', 'success'),
+                    'cancelled': ('已取消', 'secondary'), 'expired': ('已过期', 'secondary')} %}
+  {% set label, tone = mapping.get(status, (status, 'light')) %}
+  <span class="status-badge text-bg-{{ tone }}">{{ label }}</span>
+{% endmacro %}
+
+
+{% macro order_status_bar(status) %}
+  {# 正常路径四步；已取消/已过期单独提示，不画进度 #}
+  {% if status in ('pending', 'active', 'confirming', 'completed') %}
+    {% set steps = [('pending', '待确认'), ('active', '进行中'),
+                    ('confirming', '待确认完成'), ('completed', '已完成')] %}
+    {% set current = {'pending': 0, 'active': 1, 'confirming': 2, 'completed': 3}[status] %}
+    <div class="d-flex align-items-center gap-1 flex-wrap mb-3">
+      {% for value, label in steps %}
+        {% set index = loop.index0 %}
+        <span class="status-badge text-bg-{{ 'primary' if index <= current else 'light' }}">
+          {% if index < current %}<i class="bi bi-check2 me-1"></i>{% endif %}{{ label }}
+        </span>
+        {% if not loop.last %}
+          <i class="bi bi-chevron-right small text-secondary"></i>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="alert alert-secondary py-2 small mb-3">
+      {% if status == 'cancelled' %}
+        这笔订单已取消（用户主动放弃），关联的商品会恢复在售。
+      {% else %}
+        这笔订单已过期（超时未处理自动关闭）。过期与取消都不扣信用分。
+      {% endif %}
+    </div>
+  {% endif %}
+{% endmacro %}
+
+
+{% macro order_action_forms(order, actions, action_labels) %}
+<div class="d-flex flex-wrap gap-2">
+  {% if 'confirm' in actions %}
+    <form method="post" action="{{ url_for('orders.confirm', order_id=order.id) }}" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary">确认订单</button>
+    </form>
+  {% endif %}
+
+  {% if 'complete' in actions %}
+    <form method="post" action="{{ url_for('orders.complete', order_id=order.id) }}" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary"
+              data-confirm="确认执行这一步？">{{ action_labels['complete'] }}</button>
+    </form>
+  {% endif %}
+
+  {% if 'reject' in actions %}
+    <button type="button" class="btn btn-outline-danger"
+            data-bs-toggle="modal" data-bs-target="#rejectModal">驳回完成</button>
+  {% endif %}
+
+  {% if 'cancel' in actions %}
+    <button type="button" class="btn btn-outline-secondary"
+            data-bs-toggle="modal" data-bs-target="#cancelModal">取消订单</button>
+  {% endif %}
+
+  {% if 'appeal' in actions %}
+    <button type="button" class="btn btn-outline-warning"
+            data-bs-toggle="modal" data-bs-target="#appealModal">发起申诉</button>
+  {% endif %}
+
+  <button type="button" class="btn btn-outline-secondary" disabled>私信</button>
+</div>
+{% endmacro %}
+
+
+{% macro reason_modal(modal_id, order_id, endpoint, title, hint, label, tone='danger') %}
+<div class="modal fade" id="{{ modal_id }}" tabindex="-1" aria-labelledby="{{ modal_id }}Label"
+     aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for(endpoint, order_id=order_id) }}">
+        <div class="modal-header">
+          <h5 class="modal-title" id="{{ modal_id }}Label">{{ title }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="form-label" for="{{ modal_id }}Reason">{{ hint }}</label>
+          <textarea class="form-control" id="{{ modal_id }}Reason" name="reason"
+                    rows="3" maxlength="500" required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">再想想</button>
+          <button type="submit" class="btn btn-{{ tone }}">{{ label }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endmacro %}

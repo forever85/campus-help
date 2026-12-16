@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "components/order.html" import order_status_badge %}
+{% from "components/pagination.html" import render_pagination %}
+{% from "components/content_card.html" import empty_state %}
+
+{% block page_title %}我的订单{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">我的订单</h1>
+
+<form class="card mb-3" method="get" action="{{ url_for('orders.my_orders') }}">
+  <div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="side">我的角色</label>
+        <select class="form-select form-select-sm" id="side" name="side">
+          <option value="">全部</option>
+          <option value="initiator" {{ 'selected' if side == 'initiator' }}>我发起 / 我预约 / 我接单</option>
+          <option value="owner" {{ 'selected' if side == 'owner' }}>我发布 / 我被预约</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="type">业务类型</label>
+        <select class="form-select form-select-sm" id="type" name="type">
+          <option value="">全部</option>
+          {% for value, label in biz_labels.items() %}
+            <option value="{{ value }}" {{ 'selected' if biz_type == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="status">状态</label>
+        <select class="form-select form-select-sm" id="status" name="status">
+          <option value="">全部</option>
+          {% for value, label in status_labels.items() %}
+            <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('orders.my_orders') }}">重置</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+<p class="small text-secondary">
+  共 {{ page.total }} 笔。已取消（主动放弃）与已过期（超时关闭）分开显示，两者都不扣信用分。
+</p>
+
+{% if page.items %}
+  <div class="row g-3">
+    {% for order in page.items %}
+      {% set peer = peers.get(order.owner_id if order.initiator_id == current_user.id else order.initiator_id) %}
+      <div class="col-12">
+        <div class="card">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <h2 class="h6 mb-0">
+                <a class="text-decoration-none text-dark"
+                   href="{{ url_for('orders.detail', order_id=order.id) }}">
+                  {{ order.title_snapshot }}
+                </a>
+              </h2>
+              {{ order_status_badge(order.status) }}
+            </div>
+
+            <div class="small text-secondary d-flex flex-wrap gap-3">
+              <span><i class="bi bi-hash"></i>{{ order.order_no }}</span>
+              <span>{{ biz_labels[order.biz_type] }}</span>
+              <span>
+                {% if order.initiator_id == current_user.id %}我发起{% else %}我接收{% endif %}
+              </span>
+              <span>
+                对方：{{ peer.nickname if peer else '—' }}
+              </span>
+              <span>
+                金额：
+                {% if order.amount_type == 'free' %}免费互助
+                {% elif order.amount_type == 'points' %}{{ (order.amount_cents // 100) }} 积分
+                {% elif order.amount_type == 'negotiable' %}面议
+                {% else %}¥{{ order.amount_cents | yuan }}{% endif %}
+              </span>
+              <span>{{ order.created_at | dt('%Y-%m-%d %H:%M') }}</span>
+            </div>
+
+            <div class="mt-2">
+              <a class="btn btn-sm btn-outline-primary"
+                 href="{{ url_for('orders.detail', order_id=order.id) }}">查看详情</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {{ render_pagination(page, 'orders.my_orders',
+                       {'side': side, 'type': biz_type, 'status': status}) }}
+{% else %}
+  <div class="card">
+    {{ empty_state('还没有订单',
+                   '浏览服务、商品或任务，发起一次预约或下单就会出现在这里。',
+                   url_for('services.list'), '去看看技能服务') }}
+  </div>
+{% endif %}
+{% endblock %}

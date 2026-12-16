@@ -15,6 +15,7 @@ from app.utils.errors import (  # noqa: F401
     AuthRequired,
     BusinessError,
     NotFound,
+    NotParticipant,
     PermissionDenied,
     RateLimited,
     ServerError,

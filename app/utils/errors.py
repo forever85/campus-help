@@ -48,6 +48,17 @@ class PermissionDenied(BusinessError):
     message = "你没有权限执行此操作"
 
 
+class NotParticipant(PermissionDenied):
+    """不是这笔订单/这条内容的参与方。
+
+    单独分出来是因为它在表单 POST 里要直接返回 403，
+    而不是像“只有发布者能确认”那样给个友好提示再跳回去。
+    """
+
+    code = 40301
+    message = "你不是这笔订单的参与方"
+
+
 class NotFound(BusinessError):
     """40401 资源不存在。"""
 

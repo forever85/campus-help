@@ -123,6 +123,7 @@
           <button class="btn btn-outline-secondary" disabled>收藏</button>
           <button class="btn btn-outline-secondary" disabled>私信</button>
           <button class="btn btn-outline-danger" disabled>举报</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('orders.my_orders') }}">我的订单</a>
         </div>
         {% if kind == 'service' and current_user.is_authenticated %}
           <p class="small text-secondary mt-2 mb-0">

@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% from "components/order.html" import order_status_badge, order_status_bar, order_action_forms, reason_modal %}
+{% from "components/safety_notice.html" import safety_notice %}
+
+{% set biz_labels = {'service': '技能服务', 'goods': '二手集市', 'task': '悬赏任务'} %}
+{% block page_title %}订单 {{ order.order_no }}{% endblock %}
+
+{% block content %}
+<nav aria-label="面包屑" class="mb-2">
+  <ol class="breadcrumb small mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('orders.my_orders') }}">我的订单</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ order.order_no }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <h1 class="h5 mb-0">{{ order.title_snapshot }}</h1>
+          {{ order_status_badge(order.status) }}
+        </div>
+        <p class="small text-secondary mb-3">
+          <span class="badge text-bg-light">{{ biz_labels[order.biz_type] }}</span>
+          <span class="badge text-bg-light ms-1">{{ role_label }}</span>
+          订单号 <code>{{ order.order_no }}</code>
+        </p>
+
+        {{ order_status_bar(order.status) }}
+
+        <dl class="row small mb-0">
+          <dt class="col-sm-3">金额</dt>
+          <dd class="col-sm-9">
+            {% if order.amount_type == 'free' %}
+              免费互助
+            {% elif order.amount_type == 'points' %}
+              {{ (order.amount_cents // 100) }} 积分
+            {% elif order.amount_type == 'negotiable' %}
+              面议
+            {% else %}
+              <span class="price">¥{{ order.amount_cents | yuan }}</span>
+            {% endif %}
+            <span class="text-secondary">（以发布时的价格为准）</span>
+          </dd>
+
+          {% if order.appointment_at %}
+            <dt class="col-sm-3">预约时间</dt>
+            <dd class="col-sm-9">{{ order.appointment_at | dt('%Y-%m-%d %H:%M') }}</dd>
+          {% endif %}
+
+          {% if summary.object and summary.object.location %}
+            <dt class="col-sm-3">地点</dt>
+            <dd class="col-sm-9">{{ summary.object.location }}</dd>
+          {% endif %}
+
+          <dt class="col-sm-3">下单时间</dt>
+          <dd class="col-sm-9">{{ order.created_at | dt }}</dd>
+
+          {% if order.completed_at %}
+            <dt class="col-sm-3">完成时间</dt>
+            <dd class="col-sm-9">{{ order.completed_at | dt }}</dd>
+          {% endif %}
+
+          {% if order.cancel_reason and order.status in ('cancelled', 'expired') %}
+            <dt class="col-sm-3">{{ '取消原因' if order.status == 'cancelled' else '关闭原因' }}</dt>
+            <dd class="col-sm-9">{{ order.cancel_reason }}</dd>
+          {% endif %}
+        </dl>
+
+        {% if summary.exists %}
+          <p class="small mb-0 mt-2">
+            <a href="{{ summary.link }}">查看关联的{{ biz_labels[order.biz_type] }}</a>
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- 操作区（FR-F02：按当前角色与状态显示） ---- #}
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">可执行操作</div>
+      <div class="card-body">
+        {% if actions %}
+          {{ order_action_forms(order, actions, action_labels) }}
+          {% if order.status == 'pending' %}
+            <p class="small text-secondary mt-2 mb-0">
+              待确认阶段双方都可以直接取消。取消需要填写原因，对方会收到通知。
+            </p>
+          {% elif order.status == 'active' %}
+            <p class="small text-secondary mt-2 mb-0">
+              进行中的订单要取消需要管理员介入，请先发起申诉说明情况。
+            </p>
+          {% endif %}
+        {% else %}
+          <p class="small text-secondary mb-0">
+            {% if order.status == 'completed' %}
+              订单已完成。评价入口在第 10 步（FR-H）开放。
+            {% else %}
+              当前状态下你没有可执行的操作。
+            {% endif %}
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- 状态时间线 ---- #}
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">状态时间线</div>
+      <div class="card-body">
+        <ol class="list-unstyled mb-0 small">
+          {% for log in timeline %}
+            <li class="d-flex gap-2 mb-3">
+              <span class="text-secondary text-nowrap">{{ log.created_at | dt('%m-%d %H:%M') }}</span>
+              <span>
+                <strong>
+                  {% if log.action == 'create' %}发起订单
+                  {% elif log.action == 'confirm' %}确认订单
+                  {% elif log.action == 'accept' %}接单
+                  {% elif log.action == 'complete_request' %}发起完成
+                  {% elif log.action == 'complete_confirm' %}确认完成
+                  {% elif log.action == 'complete_reject' %}驳回完成
+                  {% elif log.action == 'cancel' %}取消订单
+                  {% elif log.action == 'admin_cancel' %}管理员取消
+                  {% elif log.action == 'timeout' %}超时关闭
+                  {% elif log.action == 'appeal' %}发起申诉
+                  {% else %}{{ log.action }}{% endif %}
+                </strong>
+                {% if log.operator_name %}
+                  <span class="text-secondary">· {{ log.operator_name }}</span>
+                {% endif %}
+                {% if log.to_status and log.to_status != log.from_status %}
+                  <span class="text-secondary">
+                    → {% if log.to_status == 'pending' %}待确认{% elif log.to_status == 'active' %}进行中
+                    {% elif log.to_status == 'confirming' %}待确认完成{% elif log.to_status == 'completed' %}已完成
+                    {% elif log.to_status == 'cancelled' %}已取消{% else %}已过期{% endif %}
+                  </span>
+                {% endif %}
+                {% if log.note %}
+                  <div class="text-secondary">{{ log.note }}</div>
+                {% endif %}
+              </span>
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  {# ---- 对方信息与联系方式（BR-07） ---- #}
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">对方信息</div>
+      <div class="card-body">
+        {% if peer %}
+          <div class="d-flex align-items-center gap-3 mb-3">
+            {% if peer.avatar_url %}
+              <img src="{{ peer.avatar_url }}" alt="头像" class="rounded-circle"
+                   width="44" height="44" style="object-fit: cover;">
+            {% else %}
+              <span class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center"
+                    style="width:44px;height:44px;">{{ peer.nickname[:1] }}</span>
+            {% endif %}
+            <div>
+              <div class="fw-semibold">{{ peer.nickname }}</div>
+              <div class="small text-secondary">
+                {{ peer.college or '未填写学院' }} · 信用 {{ peer.credit_score }}
+              </div>
+            </div>
+          </div>
+
+          {% if peer.status in ('banned', 'inactive') %}
+            <div class="alert alert-danger py-2 small mb-3">
+              对方账号状态异常，订单已冻结，请联系管理员处理。
+            </div>
+          {% endif %}
+
+          <div class="small">
+            <div class="fw-semibold mb-1">联系方式</div>
+            {% if contact %}
+              <div>微信：{{ contact.wechat or '未填写' }}</div>
+              <div>QQ：{{ contact.qq or '未填写' }}</div>
+              <div>手机：{{ contact.phone or '未填写' }}</div>
+            {% else %}
+              <p class="text-secondary mb-0">
+                订单确认后这里会显示对方的完整联系方式。
+              </p>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-0">对方账号不可用。</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">交易安全</div>
+      <div class="card-body">
+        {{ safety_notice() }}
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ---- 弹窗 ---- #}
+{% if 'cancel' in actions %}
+  {{ reason_modal('cancelModal', order.id, 'orders.cancel', '取消订单',
+                  '取消原因（必填，对方会收到通知）', '确认取消', 'danger') }}
+{% endif %}
+{% if 'reject' in actions %}
+  {{ reason_modal('rejectModal', order.id, 'orders.reject', '驳回完成',
+                  '驳回理由（必填，对方会收到通知）', '确认驳回', 'danger') }}
+{% endif %}
+{% if 'appeal' in actions %}
+  {{ reason_modal('appealModal', order.id, 'orders.appeal', '发起申诉',
+                  '请说明遇到的问题（必填，管理员会看到）', '提交申诉', 'warning') }}
+{% endif %}
+{% endblock %}

@@ -130,14 +130,18 @@ def make_client(app):
 
     @contextmanager
     def _make(login_as: tuple[str, str] | None = None):
-        with app.app_context():
-            isolated = _IsolatedClient(app.test_client())
-            if login_as:
-                isolated.post(
-                    "/auth/login",
-                    data={"identifier": login_as[0], "password": login_as[1]},
-                )
+        isolated = _IsolatedClient(app.test_client())
+        if login_as:
+            isolated.post(
+                "/auth/login",
+                data={"identifier": login_as[0], "password": login_as[1]},
+            )
+        try:
             yield isolated
+        finally:
+            # 客户端操作会写库；结束时让外层会话过期，
+            # 测试体里再 db.session.get 时能拿到最新状态
+            db.session.expire_all()
 
     return _make
 

@@ -159,8 +159,33 @@ except urllib.error.HTTPError as e:
     order_id = None
 
 if order_id:
-    s, body = alice.get("/me")
-    check("服务者收到通知（首页/通知）", True)
+    print("=== 6. 订单流转：确认 → 发起完成 → 确认完成 ===")
+    # 阿林（服务者）确认订单
+    _, detail = alice.get(f"/orders/{order_id}")
+    ta = TOKEN_RE.search(detail).group(1) if TOKEN_RE.search(detail) else None
+    s, body = alice.post(f"/orders/{order_id}/confirm", {"csrf_token": ta})
+    check("服务者确认订单 -> 进行中", "已确认订单" in body, s)
+
+    _, detail = alice.get(f"/orders/{order_id}")
+    ta = TOKEN_RE.search(detail).group(1) if TOKEN_RE.search(detail) else None
+    s, body = alice.post(f"/orders/{order_id}/complete", {"csrf_token": ta})
+    check("服务者发起完成 -> 待确认完成", "操作成功" in body, s)
+
+    _, detail = bob.get(f"/orders/{order_id}")
+    tb = TOKEN_RE.search(detail).group(1) if TOKEN_RE.search(detail) else None
+    s, body = bob.post(f"/orders/{order_id}/complete", {"csrf_token": tb})
+    check("需求方确认完成 -> 已完成", "操作成功" in body, s)
+
+    s, body = bob.get(f"/orders/{order_id}")
+    check("订单时间线完整展示", "状态时间线" in body and "已完成" in body, s)
+
+    s, body = bob.get("/me/orders")
+    check("我的订单列表可见", "Windows 11 重装与软件安装" in body, s)
+
+    # 非参与者访问 403
+    raw = Client(follow=False)
+    s, body = raw.get(f"/orders/{order_id}")
+    check("游客访问订单详情被拦", s == 302, s)
 
 print("=== 6. 管理后台其它页面 ===")
 for path, name in [("/admin/", "看板"), ("/admin/users", "用户管理"),
