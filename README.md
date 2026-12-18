@@ -27,6 +27,147 @@ python run.py                       # http://127.0.0.1:5000
 
 ---
 
+## 服务器部署
+
+以 Ubuntu + systemd + Nginx 为例，假设装在 `/home/caoyisheng/campus-help`，
+服务用户 `caoyisheng`（**别用 root 跑应用**）。
+
+```bash
+FLASK=".venv/bin/flask --app run:app"     # 下面反复用到
+```
+
+### 1. 拉代码、建虚拟环境
+
+```bash
+cd /home/caoyisheng
+git clone <仓库地址> campus-help
+cd campus-help
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+> `instance/` 和 `uploads/` 在 `.gitignore` 里，**不跟着代码走**。
+> 每次换服务器或重新 clone，数据库都要重新建一次（见第 3 步）——这是
+> `unable to open database file` 最常见的成因。
+
+### 2. 配 .env
+
+```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"   # 生成 SECRET_KEY
+vi .env
+```
+
+```ini
+FLASK_ENV=production
+SECRET_KEY=把刚生成的那串填这里
+DATABASE_URL=sqlite:////home/caoyisheng/campus-help/instance/campus.db
+UPLOAD_FOLDER=/home/caoyisheng/campus-help/uploads
+```
+
+三个要点：
+
+- `FLASK_ENV=production` 会强制要求 `SECRET_KEY` 不是默认值，否则**启动即失败**；
+- `DATABASE_URL` 写绝对路径最省心。`sqlite:///` 三个斜杠 = 相对路径
+  （按**项目根目录**解析，不受进程工作目录影响），四个斜杠 = 绝对路径；
+- `UPLOAD_FOLDER` 同理，图片按日期分目录存在下面。
+
+### 3. 建库 + 自检
+
+```bash
+$FLASK init-db          # 建库（schema.sql + seed.sql），等价于 python database/init_db.py
+$FLASK check-db         # 自检：目录在不在、文件在不在、权限对不对、能不能连上
+```
+
+`check-db` 全绿才输出「一切正常」。**这一步不能省**：库文件不在，
+SQLite 就会报 `unable to open database file`。
+
+### 4. 权限
+
+```bash
+sudo chown -R caoyisheng:caoyisheng /home/caoyisheng/campus-help
+chmod 750 /home/caoyisheng/campus-help/instance
+chmod 640 /home/caoyisheng/campus-help/instance/campus.db
+```
+
+SQLite 还要在 `instance/` 里建 `campus.db-wal` / `campus.db-shm`，
+所以**目录**必须对服务用户可写。
+
+### 5. 启动
+
+`/etc/systemd/system/campus-help.service`：
+
+```ini
+[Unit]
+Description=校园帮
+After=network.target
+
+[Service]
+User=caoyisheng
+WorkingDirectory=/home/caoyisheng/campus-help
+ExecStart=/home/caoyisheng/campus-help/.venv/bin/gunicorn -c gunicorn.conf.py "app:create_app()"
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now campus-help
+sudo systemctl status campus-help
+sudo journalctl -u campus-help -f     # 看日志
+```
+
+`gunicorn.conf.py` 里 `bind` 默认 `127.0.0.1:8000`，前面挂 Nginx 反代；
+要直接对外暴露就设 `GUNICORN_BIND=0.0.0.0:8000` 并配防火墙。
+
+### 6. Nginx
+
+```nginx
+server {
+    listen 80;
+    server_name campus.example.com;
+
+    location /static/ {
+        alias /home/caoyisheng/campus-help/app/static/;
+    }
+
+    location /uploads/ {
+        alias /home/caoyisheng/campus-help/uploads/;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+### 排错：`unable to open database file`
+
+这句报错有三种成因，报错文字一模一样，所以别猜，跑自检：
+
+```bash
+$FLASK check-db
+```
+
+| 自检输出 | 成因 | 修复 |
+|---|---|---|
+| 数据库目录不存在 | `instance/` 没建（clone 不会带过去） | `mkdir -p instance && $FLASK init-db` |
+| 数据库文件不存在 | 库没初始化 | `$FLASK init-db` |
+| 文件不可读写 | 属主不对（多半是 root 复制的） | `sudo chown -R caoyisheng instance` |
+| 库文件是空的 | 目录在、文件不在，SQLite 自动建了个空库 | `rm instance/campus.db && $FLASK init-db` |
+
+页面本身不会再甩堆栈：库不可用时返回一句「数据库暂时不可用」，
+完整原因和排查步骤写进服务日志（`journalctl -u campus-help`）。
+
+---
+
 ## 自检命令
 
 每次提交前跑一遍，全绿再推：
