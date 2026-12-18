@@ -15,9 +15,9 @@ from pathlib import Path
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
-from app.config import BaseConfig, get_config
+from app.config import get_config, sqlite_db_path
 from app.extensions import csrf, db, login_manager
 from app.utils.errors import BusinessError
 from app.utils.response import CODE_HTTP_STATUS, build
@@ -56,9 +56,16 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     if config_overrides:
         app.config.update(config_overrides)
 
+    # 生产环境的硬性校验（密钥等）：不满足就启动失败，别带着默认密钥上线
+    validate = getattr(config_class, "validate", None)
+    if validate is not None:
+        validate(app.config)
+
     # 上传目录：按日期分目录存放图片
     upload_root = Path(app.config["UPLOAD_FOLDER"])
     upload_root.mkdir(parents=True, exist_ok=True)
+
+    _preflight(app)
 
     _init_extensions(app)
     _register_blueprints(app)
@@ -67,6 +74,35 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     _register_cli(app)
 
     return app
+
+
+def _preflight(app: Flask) -> None:
+    """启动自检：数据库文件和上传目录是否就位。
+
+    只记日志、不抛异常——``flask init-db`` 这类命令要在库还不存在时也能跑起来。
+    真要排查时用 ``flask check-db``：它会逐项打印检查结果和修复命令。
+
+    这里最常见的两类线上事故：
+      * ``instance/`` 没建、库文件没初始化（instance/ 在 .gitignore 里，
+        clone/pull 不会带过去）；
+      * 文件属主和运行服务的用户不一致，SQLite 打不开。
+    """
+    from app.utils.db_health import check_sqlite_health
+
+    uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    db_path = sqlite_db_path(uri)
+    if db_path is not None:
+        health = check_sqlite_health(db_path)
+        if not health.ok:
+            app.logger.error("数据库不可用：%s", db_path)
+            for ok, text in health.items:
+                app.logger.error("  [%s] %s", "OK" if ok else "!!", text)
+
+    upload_dir = Path(app.config["UPLOAD_FOLDER"])
+    if not os.access(upload_dir, os.W_OK):
+        app.logger.error(
+            "上传目录不可写：%s（图片上传会失败）", upload_dir
+        )
 
 
 def _init_extensions(app: Flask) -> None:
@@ -211,6 +247,27 @@ def _register_error_handlers(app: Flask) -> None:
             return jsonify(build(40901, message)), 409
         return render_template("errors/error.html", code=40901, message=message), 409
 
+    @app.errorhandler(OperationalError)
+    def handle_db_operational_error(exc):
+        """数据库打不开：库文件缺失、路径不对、权限不足、磁盘满。
+
+        这几种在 SQLite 里是同一句 `unable to open database file`，
+        光看这句分不出是哪一种。所以原始异常只进日志，页面给一句人话，
+        排查步骤用 `flask check-db` 打印——FR-L05 要求错误页不泄露堆栈/SQL/路径。
+        """
+        try:
+            db.session.rollback()
+        except Exception:  # pragma: no cover - 回滚失败不能盖住原始错误
+            pass
+        app.logger.exception("数据库不可用：%s", exc)
+        message = "数据库暂时不可用，请稍后再试。若持续出现，请检查服务器上的数据库初始化与权限。"
+        if request.path.startswith("/api/"):
+            return jsonify(build(50001, message)), 500
+        return (
+            render_template("errors/error.html", code=50001, message=message),
+            500,
+        )
+
     @app.errorhandler(500)
     def handle_500(exc):  # pragma: no cover - 依赖真实异常
         db.session.rollback()
@@ -300,11 +357,36 @@ def _register_cli(app: Flask) -> None:
         from pathlib import Path as _Path
 
         script = _Path(__file__).resolve().parent.parent / "database" / "init_db.py"
-        result = subprocess.run([sys.executable, str(script)], check=False)
+        cmd = [sys.executable, str(script)]
+        # 建到应用真正连的那个库上，别建到另一个路径去
+        db_path = sqlite_db_path(app.config["SQLALCHEMY_DATABASE_URI"])
+        if db_path is not None:
+            cmd += ["--db", str(db_path)]
+        result = subprocess.run(cmd, check=False)
         raise SystemExit(result.returncode)
+
+    @app.cli.command("check-db")
+    def check_db() -> None:
+        """检查数据库是否就位：文件在不在、权限对不对、能不能连上。
+
+        服务器上遇到 `unable to open database file` 时先跑这个，
+        它会逐项打印结论和对应的修复命令。
+        """
+        from app.utils.db_health import check_sqlite_health
+
+        uri = app.config["SQLALCHEMY_DATABASE_URI"]
+        db_path = sqlite_db_path(uri)
+        if db_path is None:
+            click_echo(f"当前不是 SQLite 文件库（{uri}），跳过检查。")
+            return
+        health = check_sqlite_health(db_path)
+        click_echo(health.render())
+        if not health.ok:
+            raise SystemExit(1)
 
 
 def click_echo(message: str) -> None:
-    from flask.cli import echo
+    # Flask 3.x 的 flask.cli 里没有 echo，用 click 自己的
+    import click
 
-    echo(message)
+    click.echo(message)
