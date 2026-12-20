@@ -53,6 +53,8 @@ class Client:
             return e.code, e.read().decode()
 
 TOKEN_RE = re.compile(r'name="csrf_token"[^>]*value="([^"]+)"')
+# 导航栏里的退出表单（POST /auth/logout）
+LOGOUT_FORM_RE = re.compile(r'<form[^>]*action="[^"]*/auth/logout[^"]*"[^>]*>(.*?)</form>', re.S)
 
 def csrf(client, path):
     _, body = client.get(path)
@@ -227,7 +229,21 @@ check("游客访问发布页跳登录", s == 302 and "/auth/login" in body, s)
 s, body = guest.get("/api/session")
 check("游客会话状态正确", json.loads(body)["data"]["authenticated"] is False)
 
-print("=== 10. 错误页 ===")
+print("=== 10. 退出登录（导航栏表单必须自带 CSRF 令牌）===")
+# 令牌必须从退出表单内部取：页面上别处的令牌不代表这个表单带了
+_, home = alice.get("/")
+m = LOGOUT_FORM_RE.search(home)
+check("导航栏里有退出表单", m is not None)
+logout_form = m.group(1) if m else ""
+check("退出表单自带 CSRF 令牌", "csrf_token" in logout_form)
+tl = TOKEN_RE.search(logout_form)
+tl = tl.group(1) if tl else None
+s, body = alice.post("/auth/logout", {"csrf_token": tl})
+check("退出成功", "已退出登录" in body, s)
+s, body = alice.get("/api/session")
+check("退出后会话已清空", json.loads(body)["data"]["authenticated"] is False)
+
+print("=== 11. 错误页 ===")
 s, body = guest.get("/no-such-page")
 check("404 页面友好无堆栈", s == 404 and "Traceback" not in body)
 raw = Client(follow=False)
