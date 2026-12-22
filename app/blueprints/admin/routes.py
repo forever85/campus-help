@@ -45,7 +45,7 @@ from app.services import (
 )
 from app.services.audit_service import log_admin_action
 from app.services.content_service import ContentFilters
-from app.utils.errors import PermissionDenied, ValidationError
+from app.utils.errors import PermissionDenied, StateConflict, ValidationError
 from app.utils.pagination import paginate, read_page_args
 from app.utils.permissions import admin_required
 from app.utils.settings import invalidate_settings_cache
@@ -232,7 +232,7 @@ def audit_action(biz_type: str, content_id: int, action: str):
             flash("已删除", "success")
         else:
             raise ValidationError("未知的审核动作")
-    except (ValidationError, PermissionDenied) as exc:
+    except (ValidationError, PermissionDenied, StateConflict) as exc:
         flash(exc.message, "error")
         return redirect(request.referrer or url_for("admin.audits"))
 

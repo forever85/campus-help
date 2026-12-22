@@ -244,14 +244,18 @@ def test_cannot_edit_others_goods(app, client, make_client):
     assert db.session.get(Goods, goods.id).title == GOOD_DATA["title"]
 
 
-def test_owner_can_offline_goods(app, client):
+def test_owner_can_offline_goods(app, client, make_client):
     _register(client)
     goods = _goods(_current_user_id(), status="on_sale")
 
     response = client.post(f"/goods/{goods.id}/offline", follow_redirects=True)
     assert "已下架" in response.get_data(as_text=True)
     assert db.session.get(Goods, goods.id).status == "offline"
-    assert client.get(f"/goods/{goods.id}").status_code == 404
+
+    # 下架后前台不可见：发布者自己还能看，别人看不到
+    assert client.get(f"/goods/{goods.id}").status_code == 200
+    with make_client() as guest:
+        assert guest.get(f"/goods/{goods.id}").status_code == 404
 
 
 def test_resubmit_rejected_goods(app, client):

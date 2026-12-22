@@ -23,6 +23,7 @@ from app.utils.errors import NotFound, StateConflict
 from app.utils.state_machine import (
     ANNOUNCEMENT_MACHINE,
     CONTENT_MACHINE,
+    GOODS_MACHINE,
     ORDER_MACHINE,
     REPORT_MACHINE,
     TASK_MACHINE,
@@ -50,8 +51,8 @@ ORDER_TO_CONTENT_STATUS: dict[str, dict[str, str]] = {
     },
 }
 
-# 任务用独立状态机，商品/服务用通用内容状态机
-_CONTENT_MACHINE_BY_BIZ = {"service": CONTENT_MACHINE, "goods": CONTENT_MACHINE, "task": TASK_MACHINE}
+# 任务用独立状态机；商品/服务各用一台（“在架”状态名不同：on_sale / online）
+_CONTENT_MACHINE_BY_BIZ = {"service": CONTENT_MACHINE, "goods": GOODS_MACHINE, "task": TASK_MACHINE}
 
 
 def _write_order_log(
@@ -154,11 +155,12 @@ def transition_content(
 ) -> Any:
     """内容状态流转（服务 / 商品 / 任务）。
 
-    obj 需带 status 属性与可判断的 biz_type（Service/Goods 用 user_id，
-    Task 用 publisher_id）。非法流转抛 StateConflict（409）。
+    obj 需带 status 属性与可判断的 biz_type（三类内容模型都有 biz_type 属性：
+    Service/Goods/Task）。非法流转抛 StateConflict（409）。
     """
     biz_type = getattr(obj, "biz_type", None)
     if biz_type is None:
+        # 兜底：没有 biz_type 属性时按发布者字段区分（任务用 publisher_id）
         biz_type = "task" if hasattr(obj, "publisher_id") else "service"
 
     machine = _CONTENT_MACHINE_BY_BIZ.get(biz_type, CONTENT_MACHINE)

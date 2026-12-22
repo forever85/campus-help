@@ -8,7 +8,12 @@ from app.utils.errors import StateConflict, ValidationError
 from app.utils.money import cents_to_yuan, parse_price_input, yuan_to_cents
 from app.utils.pagination import slice_for
 from app.utils.response import build
-from app.utils.state_machine import CONTENT_MACHINE, ORDER_MACHINE, TASK_MACHINE
+from app.utils.state_machine import (
+    CONTENT_MACHINE,
+    GOODS_MACHINE,
+    ORDER_MACHINE,
+    TASK_MACHINE,
+)
 from app.utils.validators import (
     require_choice,
     require_int,
@@ -99,6 +104,21 @@ def test_content_machine_flow():
     assert CONTENT_MACHINE.can("online", "offline")
     assert not CONTENT_MACHINE.can("deleted", "online")
     assert CONTENT_MACHINE.is_terminal("deleted")
+
+
+def test_goods_machine_flow():
+    """商品的“在架”状态叫 on_sale，不能跟服务共用一台状态机（SRS 6.2、FR-D09）。"""
+    assert GOODS_MACHINE.can("pending", "on_sale")
+    assert GOODS_MACHINE.can("rejected", "pending")
+    assert GOODS_MACHINE.can("on_sale", "offline")
+    assert GOODS_MACHINE.can("offline", "pending")
+    # 订单联动的两个状态（SRS 6.9）
+    assert GOODS_MACHINE.can("on_sale", "reserved")
+    assert GOODS_MACHINE.can("reserved", "sold")
+    assert GOODS_MACHINE.can("reserved", "on_sale")
+    assert not GOODS_MACHINE.can("pending", "online")
+    assert not GOODS_MACHINE.can("deleted", "on_sale")
+    assert GOODS_MACHINE.is_terminal("deleted")
 
 
 def test_order_machine_flow():
