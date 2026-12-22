@@ -289,6 +289,11 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 - **BR-15：状态变更只有一个入口。** 业务代码不直接写 `obj.status`，一律调用
   `app/services/state_service.py` 的 `transition_order()` / `transition_content()`。
   非法流转抛 `StateConflict`（409）。
+- **状态机按业务类型分台，别混用状态词。** 三类内容的“在架”状态不一样：
+  服务 `online`、商品 `on_sale`、任务 `open`（商品还多 `reserved` / `sold`，
+  由订单驱动）。`transition_content()` 按对象的 `biz_type` 自动选机器，
+  但新增状态词时要改对应那台，不能拿服务那套去校验商品——
+  否则 `pending → on_sale` 会被判成非法流转（409）。对照表见 SRS 6.2。
 - **SRS 6.9：订单状态与业务表状态必须在同一事务内一起改。**
   `transition_order()` 已经封装好，别绕开它。
 - **BR-13：审核、封禁、扣分、配置修改必须写 `audit_logs`。**
