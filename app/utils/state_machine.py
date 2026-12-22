@@ -61,6 +61,27 @@ CONTENT_MACHINE = StateMachine(
 )
 
 # ------------------------------------------------------------
+# 二手商品状态机（SRS 6.2 + 6.9、FR-D09）
+#
+# 技能的“在架”状态叫 online，商品的叫 on_sale，状态名不一样；
+# 商品还多出 reserved（已被下单锁定）和 sold（已售出）两个与订单联动的状态。
+# 状态名对不上时不能共用一台机器，否则 assert_can 会把合法流转判成非法（409）。
+# ------------------------------------------------------------
+GOODS_MACHINE = StateMachine(
+    name="goods",
+    transitions={
+        "pending": {"on_sale", "rejected", "deleted"},
+        "rejected": {"pending", "deleted"},
+        "on_sale": {"reserved", "sold", "offline", "deleted"},
+        "reserved": {"on_sale", "sold", "deleted"},
+        "sold": {"deleted"},
+        "offline": {"pending", "deleted"},
+        "deleted": set(),
+    },
+    terminal={"deleted"},
+)
+
+# ------------------------------------------------------------
 # 订单状态机（SRS 6.9，三类业务共用一套订单状态）
 # ------------------------------------------------------------
 ORDER_MACHINE = StateMachine(
@@ -123,6 +144,7 @@ ANNOUNCEMENT_MACHINE = StateMachine(
 
 MACHINES: dict[str, StateMachine] = {
     "content": CONTENT_MACHINE,
+    "goods": GOODS_MACHINE,
     "order": ORDER_MACHINE,
     "task": TASK_MACHINE,
     "report": REPORT_MACHINE,

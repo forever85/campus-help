@@ -136,7 +136,36 @@ check("审核通过后前台可见", "Windows 11 重装与软件安装" in body)
 s, detail = guest.get(f"/services/{svc_id}")
 check("服务详情可访问", s == 200 and "阿林" in detail)
 
-print("=== 5. 另一个账号预约该服务 ===")
+print("=== 5. 商品审核：在售状态叫 on_sale，不是 online ===")
+# 服务的“在架”状态是 online，商品的是 on_sale，两套状态词不能混用，
+# 否则审核商品时状态机会把 pending -> on_sale 判成非法流转（409）。
+t = csrf(alice, "/goods/new")
+s, body = alice.post("/goods/new", {
+    "csrf_token": t, "trade_type": "sell", "title": "27 寸 2K 显示器 九成新",
+    "category_id": 8,
+    "description": "九成新 27 寸 2K 显示器，校内自提，可现场验货，配件齐全。",
+    "price": "480", "original_price": "899", "condition": "like_new",
+    "trade_method": "pickup", "campus_id": 1, "location": "东区 3 号宿舍楼下",
+    "publish_notice": "y"})
+check("商品提交后提示等待审核", "已提交，等待管理员审核" in body, s)
+s, body = guest.get("/goods")
+check("待审核商品前台不可见", "27 寸 2K 显示器 九成新" not in body)
+
+s, body = admin.get("/admin/audits?type=goods")
+check("商品审核队列有待审内容", "27 寸 2K 显示器 九成新" in body)
+m = re.search(r'/admin/audits/goods/(\d+)/approve', body)
+goods_id = m.group(1) if m else None
+t = TOKEN_RE.search(body)
+t = t.group(1) if t else None
+s, body = admin.post(f"/admin/audits/goods/{goods_id}/approve",
+                     {"csrf_token": t, "reason": "内容合规"})
+check("商品审核通过", "已通过审核" in body, s)
+s, body = guest.get("/goods")
+check("商品审核通过后前台可见", "27 寸 2K 显示器 九成新" in body)
+s, detail = guest.get(f"/goods/{goods_id}")
+check("商品详情显示在售", s == 200 and "在售" in detail, s)
+
+print("=== 6. 另一个账号预约该服务 ===")
 bob = Client()
 t = csrf(bob, "/auth/register")
 bob.post("/auth/register", {"csrf_token": t, "student_no": "20240002", "nickname": "小周",
@@ -161,7 +190,7 @@ except urllib.error.HTTPError as e:
     order_id = None
 
 if order_id:
-    print("=== 6. 订单流转：确认 → 发起完成 → 确认完成 ===")
+    print("=== 7. 订单流转：确认 → 发起完成 → 确认完成 ===")
     # 阿林（服务者）确认订单
     _, detail = alice.get(f"/orders/{order_id}")
     ta = TOKEN_RE.search(detail).group(1) if TOKEN_RE.search(detail) else None
@@ -189,7 +218,7 @@ if order_id:
     s, body = raw.get(f"/orders/{order_id}")
     check("游客访问订单详情被拦", s == 302, s)
 
-print("=== 6. 管理后台其它页面 ===")
+print("=== 8. 管理后台其它页面 ===")
 for path, name in [("/admin/", "看板"), ("/admin/users", "用户管理"),
                    ("/admin/contents", "内容管理"), ("/admin/reports", "举报处理"),
                    ("/admin/categories", "分类管理"), ("/admin/campuses", "校区管理"),
@@ -198,7 +227,7 @@ for path, name in [("/admin/", "看板"), ("/admin/users", "用户管理"),
     s, body = admin.get(path)
     check(f"后台{name}", s == 200, s)
 
-print("=== 7. 用户管理：禁用一个小号 ===")
+print("=== 9. 用户管理：禁用一个小号 ===")
 s, body = admin.get("/admin/users?q=" + urllib.parse.quote("小周"))
 check("搜到用户", "小周" in body)
 m = re.search(r'/admin/users/(\d+)"', body)
@@ -211,7 +240,7 @@ s, body = admin.post(f"/admin/users/{uid}/status",
                      {"csrf_token": t, "status": "muted", "reason": "演示禁言"})
 check("禁言成功", "账号状态已更新" in body, s)
 
-print("=== 8. 敏感词拦截 ===")
+print("=== 10. 敏感词拦截 ===")
 t = csrf(alice, "/services/new")
 s, body = alice.post("/services/new", {
     "csrf_token": t, "title": "提供代考代写服务包过",
@@ -222,14 +251,14 @@ s, body = alice.post("/services/new", {
     "publish_notice": "y"})
 check("违禁词被拦截", "不允许发布" in body, body[:200])
 
-print("=== 9. 未登录与越权 ===")
+print("=== 11. 未登录与越权 ===")
 raw = Client(follow=False)
 s, body = raw.get("/services/new")
 check("游客访问发布页跳登录", s == 302 and "/auth/login" in body, s)
 s, body = guest.get("/api/session")
 check("游客会话状态正确", json.loads(body)["data"]["authenticated"] is False)
 
-print("=== 10. 退出登录（导航栏表单必须自带 CSRF 令牌）===")
+print("=== 12. 退出登录（导航栏表单必须自带 CSRF 令牌）===")
 # 令牌必须从退出表单内部取：页面上别处的令牌不代表这个表单带了
 _, home = alice.get("/")
 m = LOGOUT_FORM_RE.search(home)
@@ -243,7 +272,7 @@ check("退出成功", "已退出登录" in body, s)
 s, body = alice.get("/api/session")
 check("退出后会话已清空", json.loads(body)["data"]["authenticated"] is False)
 
-print("=== 11. 错误页 ===")
+print("=== 13. 错误页 ===")
 s, body = guest.get("/no-such-page")
 check("404 页面友好无堆栈", s == 404 and "Traceback" not in body)
 raw = Client(follow=False)

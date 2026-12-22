@@ -64,6 +64,25 @@ def _pending_service(author: User, title="待审核的重装服务") -> Service:
     return row
 
 
+def _pending_goods(author: User, title="待审核的二手显示器", status="pending") -> Goods:
+    row = Goods(
+        user_id=author.id,
+        category_id=8,
+        trade_type="sell",
+        title=title,
+        description="九成新 27 寸 2K 显示器，校内自提，可现场验货。",
+        price_cents=48000,
+        condition="like_new",
+        trade_method="pickup",
+        campus_id=1,
+        location="东区宿舍楼下",
+        status=status,
+    )
+    db.session.add(row)
+    db.session.commit()
+    return row
+
+
 # ------------------------------------------------------------
 # FR-K01 管理员认证与权限
 # ------------------------------------------------------------
@@ -201,6 +220,111 @@ def test_approve_makes_content_public(app, client):
     )
 
 
+def test_approve_goods_sets_on_sale(app, client):
+    """商品的“在架”状态叫 on_sale，审核通过后要落到 on_sale（FR-D09）。"""
+    _make_admin(app, client)
+    author = _author()
+    goods = _pending_goods(author)
+
+    response = client.post(
+        f"/admin/audits/goods/{goods.id}/approve",
+        data={"reason": "内容合规"},
+        follow_redirects=True,
+    )
+    assert "已通过审核" in response.get_data(as_text=True)
+    assert db.session.get(Goods, goods.id).status == "on_sale"
+
+    # 前台可见
+    assert client.get(f"/goods/{goods.id}").status_code == 200
+
+    # 通知发布者
+    note = (
+        db.session.query(Notification)
+        .filter(Notification.user_id == author.id, Notification.type == "audit")
+        .first()
+    )
+    assert note is not None
+
+
+def test_audits_page_lists_pending_goods(app, client):
+    """商品审核队列：/admin/audits?type=goods。"""
+    _make_admin(app, client)
+    _pending_goods(_author(), "待审核的二手自行车")
+
+    body = client.get("/admin/audits?type=goods").get_data(as_text=True)
+    assert "待审核的二手自行车" in body
+
+
+def test_reject_goods_records_reason(app, client):
+    _make_admin(app, client)
+    goods = _pending_goods(_author())
+
+    client.post(
+        f"/admin/audits/goods/{goods.id}/reject",
+        data={"reason": "描述里含有违规词"},
+        follow_redirects=True,
+    )
+    row = db.session.get(Goods, goods.id)
+    assert row.status == "rejected"
+    assert row.reject_reason == "描述里含有违规词"
+
+
+def test_force_offline_goods(app, client):
+    """在售商品被强制下架：on_sale -> offline。"""
+    _make_admin(app, client)
+    goods = _pending_goods(_author(), status="on_sale")
+
+    client.post(
+        f"/admin/audits/goods/{goods.id}/offline",
+        data={"reason": "接到举报，先下架核实"},
+        follow_redirects=True,
+    )
+    assert db.session.get(Goods, goods.id).status == "offline"
+
+
+def test_restore_goods_brings_back_on_sale(app, client):
+    """已下架商品恢复上架：offline -> pending -> on_sale。"""
+    _make_admin(app, client)
+    goods = _pending_goods(_author(), status="offline")
+
+    response = client.post(
+        f"/admin/audits/goods/{goods.id}/restore",
+        data={"reason": "核实无问题"},
+        follow_redirects=True,
+    )
+    assert "已恢复上架" in response.get_data(as_text=True)
+    assert db.session.get(Goods, goods.id).status == "on_sale"
+
+
+def test_admin_delete_goods_is_soft_delete(app, client):
+    _make_admin(app, client)
+    goods = _pending_goods(_author())
+
+    client.post(
+        f"/admin/audits/goods/{goods.id}/delete",
+        data={"reason": "审核阶段直接删除"},
+        follow_redirects=True,
+    )
+    row = db.session.get(Goods, goods.id)
+    assert row.status == "deleted"
+    assert row.deleted_at is not None
+
+
+def test_audit_action_on_wrong_state_shows_flash(app, client):
+    """状态对不上时给提示并回到审核页，不要甩一个 409 错误页。"""
+    _make_admin(app, client)
+    goods = _pending_goods(_author(), status="on_sale")
+
+    response = client.post(
+        f"/admin/audits/goods/{goods.id}/approve",
+        data={"reason": "重复点了"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "不能变更为" in response.get_data(as_text=True)
+    assert db.session.get(Goods, goods.id).status == "on_sale"
+
+
 def test_reject_requires_reason(app, client):
     _make_admin(app, client)
     service = _pending_service(_author())
@@ -243,7 +367,7 @@ def test_force_offline_requires_reason(app, client):
     assert "强制下架必须填写原因" in response.get_data(as_text=True)
 
 
-def test_force_offline_hides_content(app, client):
+def test_force_offline_hides_content(app, client, make_client):
     _make_admin(app, client)
     author = _author()
     service = _pending_service(author)
@@ -256,7 +380,11 @@ def test_force_offline_hides_content(app, client):
         follow_redirects=True,
     )
     assert db.session.get(Service, service.id).status == "offline"
-    assert client.get(f"/services/{service.id}").status_code == 404
+
+    # 下架后前台不可见：管理员自己还能看，其他人看不到
+    assert client.get(f"/services/{service.id}").status_code == 200
+    with make_client() as guest:
+        assert guest.get(f"/services/{service.id}").status_code == 404
 
 
 def test_restore_brings_content_back(app, client):

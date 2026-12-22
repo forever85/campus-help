@@ -34,6 +34,7 @@ from app.utils.settings import (  # noqa: F401
 from app.utils.state_machine import (  # noqa: F401
     ANNOUNCEMENT_MACHINE,
     CONTENT_MACHINE,
+    GOODS_MACHINE,
     ORDER_MACHINE,
     REPORT_MACHINE,
     TASK_MACHINE,

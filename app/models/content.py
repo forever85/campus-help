@@ -92,6 +92,11 @@ class Service(TimestampMixin, db.Model):
         """前台可见（BR-14：软删除后不可见）。"""
         return self.status == "online" and self.deleted_at is None
 
+    @property
+    def biz_type(self) -> str:
+        """业务类型。状态机按它选对应的状态机（服务的在架状态叫 online）。"""
+        return "service"
+
 
 class Goods(TimestampMixin, db.Model):
     """二手商品。trade_type=sell 出售，=buy 求购。FR-D。"""
@@ -162,6 +167,11 @@ class Goods(TimestampMixin, db.Model):
     @property
     def is_visible(self) -> bool:
         return self.status == "on_sale" and self.deleted_at is None
+
+    @property
+    def biz_type(self) -> str:
+        """业务类型。状态机按它选对应的状态机（商品的在架状态叫 on_sale）。"""
+        return "goods"
 
 
 class Task(TimestampMixin, db.Model):
@@ -237,6 +247,11 @@ class Task(TimestampMixin, db.Model):
     @property
     def is_visible(self) -> bool:
         return self.status == "open" and self.deleted_at is None
+
+    @property
+    def biz_type(self) -> str:
+        """业务类型。状态机按它选对应的状态机（任务的待接单状态叫 open）。"""
+        return "task"
 
 
 class Image(CreatedAtMixin, db.Model):
