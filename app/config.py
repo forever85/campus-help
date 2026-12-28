@@ -189,6 +189,17 @@ CONFIGS = {
 
 
 def get_config(name: str | None = None):
-    """按名称取配置类；未指定时读 FLASK_ENV，默认 development。"""
-    key = (name or os.environ.get("FLASK_ENV") or "development").lower()
+    """按名称取配置类；未指定时读 FLASK_ENV，再读 ALTARE_ENV，默认 development。
+
+    ALTARE_ENV 是 Altare 平台自动注入的（线上=production，预览=preview），
+    认它是为了在平台上不配 FLASK_ENV 也能进生产模式——
+    否则会落到 development 配置：SECRET_KEY 用源码里的默认值（公开在仓库里）、
+    Cookie 不带 Secure、出错时不是友好错误页。
+    """
+    key = (
+        name
+        or os.environ.get("FLASK_ENV")
+        or os.environ.get("ALTARE_ENV")
+        or "development"
+    ).lower()
     return CONFIGS.get(key, DevelopmentConfig)

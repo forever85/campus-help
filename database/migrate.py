@@ -20,6 +20,7 @@
 """
 
 import argparse
+import os
 import re
 import sqlite3
 import sys
@@ -31,6 +32,29 @@ if hasattr(sys.stdout, "reconfigure"):
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
 MIGRATIONS_DIR = BASE_DIR / "migrations"
+
+
+def default_db_path() -> Path:
+    """默认迁移哪个库。
+
+    优先看 DATABASE_URL，口径与 app/config.py 的 resolve_db_url 一致：
+      * sqlite:///<相对路径>  -> 相对路径按**项目根**解析
+      * sqlite:////<绝对路径> -> 原样使用
+      * 裸路径                 -> 当 SQLite 文件处理
+    没配就退回 instance/campus.db。
+    """
+    raw = (os.environ.get("DATABASE_URL") or "").strip()
+    if raw:
+        value = raw if "://" in raw else f"sqlite:///{raw}"
+        if not value.startswith("sqlite:///"):
+            print(f"DATABASE_URL 不是 SQLite 文件库（{raw}），本脚本不适用。")
+            sys.exit(0)
+        path_text = value[len("sqlite:///"):]
+        candidate = Path(path_text)
+        if not candidate.is_absolute():
+            candidate = PROJECT_ROOT / candidate
+        return candidate
+    return PROJECT_ROOT / "instance" / "campus.db"
 
 MIGRATION_PATTERN = re.compile(r"^(\d+)_.*\.sql$")
 
@@ -61,8 +85,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="应用校园帮数据库迁移")
     parser.add_argument(
         "--db",
-        default=str(PROJECT_ROOT / "instance" / "campus.db"),
-        help="数据库文件路径，默认 instance/campus.db",
+        default=str(default_db_path()),
+        help="数据库文件路径，默认取 DATABASE_URL，没有则用 instance/campus.db",
     )
     parser.add_argument(
         "--status",

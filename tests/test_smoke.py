@@ -21,6 +21,16 @@ def test_homepage_renders(client):
     assert "首页 · 校园帮" in body
 
 
+def test_health_link_not_exposed_on_homepage(client):
+    """健康检查是给部署用的，不该在页面上给用户一个入口。
+
+    路由本身要留着——平台的健康检查探测会直接打这个 URL。
+    """
+    body = client.get("/").get_data(as_text=True)
+    assert "健康检查" not in body
+    assert client.get("/health").status_code == 200
+
+
 def test_404_page_renders(client):
     response = client.get("/no-such-page")
     assert response.status_code == 404
