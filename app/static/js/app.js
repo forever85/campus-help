@@ -27,13 +27,33 @@
     }
     var button = form.querySelector('button[type="submit"], input[type="submit"]');
     if (!button) return;
+    markSubmitting(form, button);
+  });
+
+  // 标记为提交中：禁用按钮 + 换成加载文案。
+  function markSubmitting(form, button) {
     form.dataset.submitting = '1';
     button.disabled = true;
     // 加加载文案；按钮禁用后文案仍可见
     var original = button.dataset.originalText || button.innerHTML;
     button.dataset.originalText = original;
     button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>处理中…';
-  });
+  }
+
+  // 恢复提交按钮。**AJAX 提交失败时必须调用**：
+  // 上面的 submit 监听把按钮禁用、把 form.dataset.submitting 置成 '1'，
+  // 只有这里能把它放回来。不调用的话按钮会一直卡在“处理中…”，
+  // 而且 dataset.submitting 停在 '1'，之后连重新提交都会被拦掉。
+  window.resetSubmitState = function (form) {
+    if (!form) return;
+    delete form.dataset.submitting;
+    var button = form.querySelector('button[type="submit"], input[type="submit"]');
+    if (!button) return;
+    button.disabled = false;
+    if (button.dataset.originalText) {
+      button.innerHTML = button.dataset.originalText;
+    }
+  };
 
   // ---- 轻提示（Toast） ----
   // 用法：showToast('已发布，等待审核', 'success')

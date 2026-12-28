@@ -330,7 +330,14 @@ def test_cannot_delete_service_with_active_order(app, client):
 # ------------------------------------------------------------
 # FR-C06 预约
 # ------------------------------------------------------------
-def _book(client, service_id, at="2026-12-20 14:00:00"):
+def _book(client, service_id, at=None):
+    """默认约明天。
+
+    服务端要求期望时间必须是未来时间，所以这里不能写死日期，
+    否则过了那一天这些用例会莫名其妙地全挂。
+    """
+    if at is None:
+        at = (now() + timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
     return client.post(
         "/api/orders",
         json={
