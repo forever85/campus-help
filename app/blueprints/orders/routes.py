@@ -98,10 +98,15 @@ def my_orders():
         rows = db.session.query(User).filter(User.id.in_(peer_ids)).all()
         peers = {row.id: row for row in rows}
 
+    # FR-B05：每笔订单显示"我是哪一方"，按业务类型分（我买入/我卖出、
+    # 我预约/被预约、我接单/我发布），不能写死"我发起/我接收"
+    order_roles = order_service.role_labels_short(page_obj.items, current_user.id)
+
     return render_template(
         "orders/list.html",
         page=page_obj,
         peers=peers,
+        order_roles=order_roles,
         side=side,
         biz_type=biz_type,
         status=status,

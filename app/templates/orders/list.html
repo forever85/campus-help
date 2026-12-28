@@ -15,8 +15,8 @@
         <label class="form-label small mb-1" for="side">我的角色</label>
         <select class="form-select form-select-sm" id="side" name="side">
           <option value="">全部</option>
-          <option value="initiator" {{ 'selected' if side == 'initiator' }}>我发起 / 我预约 / 我接单</option>
-          <option value="owner" {{ 'selected' if side == 'owner' }}>我发布 / 我被预约</option>
+          <option value="initiator" {{ 'selected' if side == 'initiator' }}>我预约 / 我买入 / 我接单</option>
+          <option value="owner" {{ 'selected' if side == 'owner' }}>被预约 / 我卖出 / 我发布</option>
         </select>
       </div>
       <div class="col-6 col-md-3">
@@ -70,7 +70,7 @@
               <span><i class="bi bi-hash"></i>{{ order.order_no }}</span>
               <span>{{ biz_labels[order.biz_type] }}</span>
               <span>
-                {% if order.initiator_id == current_user.id %}我发起{% else %}我接收{% endif %}
+                {{ order_roles.get(order.id, '') }}
               </span>
               <span>
                 对方：{{ peer.nickname if peer else '—' }}

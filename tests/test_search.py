@@ -209,15 +209,20 @@ def test_list_pagination(app, client):
     assert "服务 03" not in body
 
 
-def test_page_out_of_range_returns_empty(app, client):
-    """FR-I03：页码越界返回空列表，不报错。"""
+def test_page_out_of_range_falls_back_to_valid_page(app, client):
+    """FR-I03：页码越界收敛到有效范围，不报错也不显示空列表。
+
+    早先 page=99 会渲染一个空列表，但页脚还写着"共 N 条"，
+    看着像数据没了。
+    """
     author = _user("20240001", "阿林")
     _service(author, "唯一服务")
 
     response = client.get("/services?page=99")
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert "没有找到符合条件的内容" in body
+    assert "唯一服务" in body
+    assert "没有找到符合条件的内容" not in body
 
 
 def test_filter_conditions_preserved_in_url(app, client):

@@ -13,7 +13,7 @@ from app.extensions import db
 from app.models import Goods, Service, Task
 from app.services import catalog_service, content_service
 from app.services.content_service import ContentFilters
-from app.utils.pagination import read_page_args
+from app.utils.pagination import Page, read_page_args
 
 LISTERS = {
     "service": content_service.list_services,
@@ -29,13 +29,25 @@ def render_list(kind: str):
     """列表页。"""
     filters = ContentFilters.from_query(request.args, kind)
     page, page_size = read_page_args()
-    page_obj = LISTERS[kind](filters, page, page_size)
+
+    # 价格（或报酬）下限大于上限：这不是"没有结果"，是筛选条件写反了。
+    # 不拦一下的话用户只会看到一个空列表，得自己猜是条件的问题。
+    price_range_invalid = (
+        filters.min_price is not None
+        and filters.max_price is not None
+        and filters.min_price > filters.max_price
+    )
+    if price_range_invalid:
+        page_obj = Page(items=[], page=1, page_size=page_size, total=0)
+    else:
+        page_obj = LISTERS[kind](filters, page, page_size)
 
     return render_template(
         "content/list.html",
         kind=kind,
         filters=filters,
         page=page_obj,
+        price_range_invalid=price_range_invalid,
         categories=catalog_service.category_options(BIZ_CATEGORY[kind]),
         campuses=catalog_service.campus_options(),
         sort_choices=content_service.sort_choices(kind),

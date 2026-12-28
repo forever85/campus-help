@@ -150,10 +150,17 @@
   </div>
   {{ render_pagination(page, request.endpoint, filters.to_query_args()) }}
 {% else %}
+  {% set price_label = '报酬' if kind == 'task' else '价格' %}
   <div class="card">
-    {{ empty_state('没有找到符合条件的内容',
-                   '换个关键词或放宽筛选条件试试。',
-                   request.path, '清除筛选') }}
+    {% if price_range_invalid %}
+      {{ empty_state('筛选条件写反了',
+                     price_label ~ '下限不能大于上限，请调整后再试。',
+                     request.path, '清除筛选') }}
+    {% else %}
+      {{ empty_state('没有找到符合条件的内容',
+                     '换个关键词或放宽筛选条件试试。',
+                     request.path, '清除筛选') }}
+    {% endif %}
   </div>
 {% endif %}
 {% endblock %}
