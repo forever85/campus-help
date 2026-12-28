@@ -175,65 +175,142 @@ def test_slice_for_clamps_out_of_range():
 # ------------------------------------------------------------
 # P8：订单列表的角色按业务类型分（FR-B05）
 # ------------------------------------------------------------
-def test_orders_list_uses_business_specific_role_labels(app, make_client):
-    owner = auth_service.register_user("20240001", "阿林", "campus123")
-    buyer = auth_service.register_user("20240002", "小周", "campus123")
-
-    # 服务：我是需求方 -> 我预约
-    service = _service(owner.id)
-    order_service.create_service_order(
+def _four_orders(owner_id: int, buyer_id: int):
+    """造三类业务各一笔订单，返回订单列表。"""
+    service = _service(owner_id)
+    service_order = order_service.create_service_order(
         service,
-        buyer.id,
+        buyer_id,
         appointment_at=now() + timedelta(days=1),
         requirement="需要重装系统",
     )
-    # 商品（出售）：我是买家 -> 我买入
-    goods = _goods(owner.id, "27 寸显示器")
-    order_service.create_goods_order(goods, buyer.id)
+    task = _task(owner_id)
+    task_order = order_service.accept_task(task.id, buyer_id)
+    selling = _goods(owner_id, "27 寸显示器", trade_type="sell")
+    sell_order = order_service.create_goods_order(selling, buyer_id)
+    wanted = _goods(owner_id, "求购一台自行车", trade_type="buy")
+    buy_order = order_service.create_goods_order(wanted, buyer_id)
+    return [service_order, task_order, sell_order, buy_order]
+
+
+def test_role_labels_short_by_business_type(app):
+    """FR-B05 原文："我买入/我卖出""我预约/被预约""我接单/我发布"。
+
+    直接测服务层：整页文本里筛选下拉也有这些词，只搜页面会假通过。
+    """
+    owner = auth_service.register_user("20240001", "阿林", "campus123")
+    buyer = auth_service.register_user("20240002", "小周", "campus123")
+    service_order, task_order, sell_order, buy_order = _four_orders(owner.id, buyer.id)
+    orders = [service_order, task_order, sell_order, buy_order]
+
+    as_buyer = order_service.role_labels_short(orders, buyer.id)
+    assert as_buyer[service_order.id] == "我预约"
+    assert as_buyer[task_order.id] == "我接单"
+    assert as_buyer[sell_order.id] == "我买入"
+    # 求购方向：我回应了求购，所以我这边是卖家
+    assert as_buyer[buy_order.id] == "我卖出"
+
+    as_owner = order_service.role_labels_short(orders, owner.id)
+    assert as_owner[service_order.id] == "被预约"
+    assert as_owner[task_order.id] == "我发布"
+    assert as_owner[sell_order.id] == "我卖出"
+    assert as_owner[buy_order.id] == "我求购"
+
+
+def _orders_body_without_filters(body: str) -> str:
+    """把筛选下拉去掉。
+
+    下拉里的角色名（我预约 / 我发布 …）跟订单行里的是同一批词，
+    不剔掉的话断言会落在下拉上，测不出订单行到底显示了什么。
+    """
+    return re.sub(r"<select.*?</select>", "", body, flags=re.S)
+
+
+def test_orders_list_drops_generic_role_words(app, make_client):
+    """列表页不再出现"我发起/我接收"这种跟业务无关的说法。"""
+    owner = auth_service.register_user("20240001", "阿林", "campus123")
+    buyer = auth_service.register_user("20240002", "小周", "campus123")
+    _four_orders(owner.id, buyer.id)
 
     with make_client(("20240002", "campus123")) as buyer_client:
         body = buyer_client.get("/me/orders").get_data(as_text=True)
+    body = _orders_body_without_filters(body)
 
-    assert "我预约" in body
-    assert "我买入" in body
     assert "我发起" not in body
     assert "我接收" not in body
+    assert "我预约" in body
+    assert "我买入" in body
 
 
 def test_orders_list_shows_publisher_side(app, make_client):
     """服务者是发布者那一方 -> 被预约；任务发布者 -> 我发布。"""
     owner = auth_service.register_user("20240001", "阿林", "campus123")
     buyer = auth_service.register_user("20240002", "小周", "campus123")
-
-    service = _service(owner.id)
-    order_service.create_service_order(
-        service,
-        buyer.id,
-        appointment_at=now() + timedelta(days=1),
-        requirement="需要重装系统",
-    )
-    task = _task(owner.id)
-    order_service.accept_task(task.id, buyer.id)
+    _four_orders(owner.id, buyer.id)
 
     with make_client(("20240001", "campus123")) as owner_client:
         body = owner_client.get("/me/orders").get_data(as_text=True)
+    body = _orders_body_without_filters(body)
 
     assert "被预约" in body
     assert "我发布" in body
 
 
-def test_goods_buy_direction_labels(app, make_client):
-    """求购方向：发布者是求购方，回应的人才是卖家。"""
-    owner = auth_service.register_user("20240001", "阿林", "campus123")
-    buyer = auth_service.register_user("20240002", "小周", "campus123")
 
-    wanted = _goods(owner.id, "求购一台自行车", trade_type="buy")
-    order_service.create_goods_order(wanted, buyer.id)
+# ------------------------------------------------------------
+# 后台三处 flash：跟用户侧改密（P17）保持一致
+# ------------------------------------------------------------
+def _login_admin(app, client) -> None:
+    admin = auth_service.register_user("ADMIN00002", "审核管理员", "campus123")
+    admin.role = "admin"
+    admin.password_hash = auth_service.hash_password("admin12345")
+    db.session.commit()
+    client.post(
+        "/admin/login",
+        data={"identifier": "ADMIN00002", "password": "admin12345"},
+    )
 
-    with make_client(("20240002", "campus123")) as buyer_client:
-        body = buyer_client.get("/me/orders").get_data(as_text=True)
-    assert "我卖出" in body
 
-    with make_client(("20240001", "campus123")) as owner_client:
-        body = owner_client.get("/me/orders").get_data(as_text=True)
-    assert "我求购" in body
+def test_admin_status_form_error_is_specific(app, client):
+    """禁言：没填原因要说清楚是哪一项。"""
+    _login_admin(app, client)
+    target = auth_service.register_user("20240001", "阿林", "campus123")
+
+    response = client.post(
+        f"/admin/users/{target.id}/status",
+        data={"status": "muted", "reason": ""},
+        follow_redirects=True,
+    )
+    body = response.get_data(as_text=True)
+    assert "必须填写操作原因" in body
+    assert "请检查填写内容" not in body
+
+
+def test_admin_credit_form_error_is_specific(app, client):
+    """调整信用分：超出范围要说出来。"""
+    _login_admin(app, client)
+    target = auth_service.register_user("20240001", "阿林", "campus123")
+
+    response = client.post(
+        f"/admin/users/{target.id}/credit",
+        data={"change": 200, "reason": "越界的变动值"},
+        follow_redirects=True,
+    )
+    body = response.get_data(as_text=True)
+    assert "变动值范围为 -150—150" in body
+    assert "请检查填写内容" not in body
+
+
+def test_admin_reset_password_form_error_is_specific(app, client):
+    """重置密码：没填原因要说清楚。"""
+    _login_admin(app, client)
+    target = auth_service.register_user("20240001", "阿林", "campus123")
+
+    response = client.post(
+        f"/admin/users/{target.id}/reset-password",
+        data={"reason": ""},
+        follow_redirects=True,
+    )
+    body = response.get_data(as_text=True)
+    assert "必须填写原因" in body
+    assert "请检查填写内容" not in body
