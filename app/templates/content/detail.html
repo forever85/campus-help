@@ -257,7 +257,9 @@
           <div class="mb-3">
             <label class="form-label" for="bookingAt">期望时间</label>
             <input class="form-control" type="datetime-local" id="bookingAt"
-                   name="appointment_at" required>
+                   name="appointment_at" required
+                   min="{{ server_now.strftime('%Y-%m-%dT%H:%M') }}">
+            <div class="form-text">期望时间必须晚于当前时间</div>
           </div>
           <div class="mb-3">
             <label class="form-label" for="bookingRequirement">需求说明</label>
@@ -303,6 +305,7 @@
       }).then(function (data) {
         window.location.href = '/orders/' + data.id;
       }).catch(function (err) {
+        resetSubmitState(form);
         errorBox.textContent = err.message;
         errorBox.classList.remove('d-none');
       });
@@ -351,6 +354,7 @@
       }).then(function (data) {
         window.location.href = '/orders/' + data.id;
       }).catch(function (err) {
+        resetSubmitState(form);
         errorBox.textContent = err.message;
         errorBox.classList.remove('d-none');
       });

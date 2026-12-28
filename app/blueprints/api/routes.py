@@ -315,7 +315,7 @@ def order_logs(order_id: int):
 def task_accept(task_id: int):
     """接单（FR-E04）。条件更新保证并发下只有一人成功。"""
     order = order_service.accept_task(task_id, current_user.id)
-    return ok({"order_id": order.id, "status": order.status})
+    return ok(_task_order_payload(order))
 
 
 @api_bp.route("/api/tasks/<int:task_id>/submit", methods=["POST"])
@@ -324,7 +324,7 @@ def task_submit(task_id: int):
     """提交完成（FR-E05）。接单者把订单推进到待确认完成。"""
     order = _task_order(task_id, ("active",))
     order_service.complete(order.id, current_user.id)
-    return ok({"order_id": order.id, "status": order.status})
+    return ok(_task_order_payload(order))
 
 
 @api_bp.route("/api/tasks/<int:task_id>/confirm", methods=["POST"])
@@ -333,7 +333,17 @@ def task_confirm(task_id: int):
     """确认完成（FR-E06）。发布者确认后任务完成。"""
     order = _task_order(task_id, ("confirming",))
     order_service.complete(order.id, current_user.id)
-    return ok({"order_id": order.id, "status": order.status})
+    return ok(_task_order_payload(order))
+
+
+def _task_order_payload(order) -> dict:
+    """任务相关接口的订单返回体。
+
+    键名与 /api/orders、/api/orders/<id>/confirm 保持一致：
+    前端拿 data.id 拼订单详情页地址，早先这里返回的是 order_id，
+    前端拼出来就成了 /orders/undefined（404）。
+    """
+    return {"id": order.id, "order_no": order.order_no, "status": order.status}
 
 
 def _task_order(task_id: int, statuses: tuple[str, ...]):

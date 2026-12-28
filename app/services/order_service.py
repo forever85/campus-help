@@ -61,6 +61,7 @@ def create_service_order(
     """服务预约（FR-C06 / 6.3）。
 
     校验：
+      * 期望时间必填，且必须晚于当前时间；
       * 不能预约自己的服务；
       * 同一用户对同一服务不能有多个进行中预约（数据库部分唯一索引兜底）；
       * 账号状态正常；
@@ -75,6 +76,16 @@ def create_service_order(
         raise StateConflict("该服务当前不可预约")
     if service.deleted_at is not None:
         raise ValidationError("该服务已被删除")
+
+    # 期望时间：必填 + 必须是未来时间。
+    # 前端的 datetime-local 只有 min 属性，绕开页面直接打接口就能提交过去时间，
+    # 所以这条校验必须落在服务端（与任务截止时间同一套口径）。
+    # 位置跟接单（accept_task）一致：先判归属与状态，再判时间，最后判账号状态，
+    # 这样“预约自己的服务”“服务已下架”这类更根本的错误不会被时间问题盖住。
+    if appointment_at is None:
+        raise ValidationError("请选择期望时间")
+    if appointment_at <= now():
+        raise ValidationError("期望时间必须晚于当前时间")
 
     assert_not_muted(_user(initiator_id), "预约服务")
     ensure_not_blocked(initiator_id, service.user_id)
