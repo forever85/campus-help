@@ -20,6 +20,7 @@ from app.models import LoginAttempt, User
 from app.models.base import now
 from app.services import sensitive_service
 from app.utils.errors import PermissionDenied, ValidationError
+from app.utils.validators import validate_email
 
 # FR-A08
 LOCK_THRESHOLD = 5
@@ -83,9 +84,14 @@ def register_user(
     """创建用户。
 
     学号唯一、昵称不含敏感词；重复学号返回“该学号已注册”。
+    邮箱格式在这里统一校验并规范化（去空格、转小写），
+    所有创建用户的入口都覆盖得到，不只注册表单。
     """
     if student_no_exists(student_no):
         raise ValidationError("该学号已注册")
+    email = validate_email(email)
+    if email:
+        email = email.lower()
     if email and email_exists(email):
         raise ValidationError("该邮箱已被使用")
 

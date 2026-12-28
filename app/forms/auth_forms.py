@@ -10,12 +10,28 @@ from wtforms.validators import (
     Length,
     Optional,
     Regexp,
+    ValidationError,
 )
+
+from app.utils.validators import EMAIL_RE
 
 # FR-A01：学号 6—20 位字母数字
 STUDENT_NO_RE = r"^[A-Za-z0-9]{6,20}$"
 # FR-A01：密码 8—32 位且同时包含字母和数字
 PASSWORD_RE = r"^(?=.*[A-Za-z])(?=.*\d)[\S]{8,32}$"
+
+
+def check_email(form, field):
+    """邮箱格式校验（FR-A01）。
+
+    邮箱是可选的，空白一律当没填——不该因为多打一个空格就报错。
+    复用 app/utils/validators.py 的 EMAIL_RE，和服务层的 validate_email 同一口径。
+    """
+    value = (field.data or "").strip()
+    if not value:
+        return
+    if not EMAIL_RE.match(value):
+        raise ValidationError("邮箱格式不正确")
 
 
 class RegisterForm(FlaskForm):
@@ -41,6 +57,7 @@ class RegisterForm(FlaskForm):
         validators=[
             Optional(),
             Length(max=100, message="邮箱过长"),
+            check_email,
         ],
     )
     password = PasswordField(

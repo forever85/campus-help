@@ -14,13 +14,13 @@ BASE_USER_COUNT = 1
 
 
 def _register(client, student_no="20240001", nickname="阿林", password="campus123",
-              password2=None, agree=True):
+              password2=None, agree=True, email=""):
     return client.post(
         "/auth/register",
         data={
             "student_no": student_no,
             "nickname": nickname,
-            "email": "",
+            "email": email,
             "password": password,
             "password2": password2 if password2 is not None else password,
             "agree": "y" if agree else "",
@@ -89,6 +89,29 @@ def test_register_rejects_sensitive_nickname(app, client):
     response = _register(client, nickname="代写代考")
     assert "不允许使用的词" in response.get_data(as_text=True)
     assert db.session.query(User).count() == BASE_USER_COUNT
+
+
+def test_register_rejects_invalid_email(app, client):
+    """FR-A01：邮箱是找回密码的依据，格式不对要当场拒掉。"""
+    response = _register(client, email="invalid-email-xyz")
+    assert "邮箱格式不正确" in response.get_data(as_text=True)
+    assert db.session.query(User).count() == BASE_USER_COUNT
+
+
+def test_register_accepts_valid_email(app, client):
+    """合法邮箱正常注册，并统一转小写保存。"""
+    response = _register(client, email="QaTest@Example.COM")
+    assert "注册成功" in response.get_data(as_text=True)
+    user = db.session.query(User).filter_by(student_no="20240001").one()
+    assert user.email == "qatest@example.com"
+
+
+def test_register_blank_email_is_optional(app, client):
+    """邮箱是可选的：留空、只打空格都不该报错。"""
+    response = _register(client, email="   ")
+    assert "注册成功" in response.get_data(as_text=True)
+    user = db.session.query(User).filter_by(student_no="20240001").one()
+    assert user.email is None
 
 
 def test_register_rejects_short_student_no(app, client):

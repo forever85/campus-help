@@ -12,6 +12,7 @@
 """
 
 import argparse
+import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -21,6 +22,29 @@ if hasattr(sys.stdout, "reconfigure"):
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
+
+
+def in_altare_stage(project_root: Path) -> bool:
+    """判断当前是不是在 Altare 的构建暂存目录里。
+
+    Altare 每次部署都先把新代码解到 <应用目录>/.altare/stage/，在里面跑
+    build command，再把 stage 里 **git 没跟踪的顶层目录**（instance/ 正好
+    被 .gitignore 了）整份替换到线上目录：
+
+        rm -rf "$H/instance"; mv stage/instance "$H/instance"
+
+    所以在 stage 里建库，这个刚建好的空库会被换到线上，真实数据当场被清空。
+    """
+    parent = project_root.parent
+    return parent.name == ".altare" and (parent / "run.sh").exists()
+
+
+def altare_live_root(project_root: Path) -> Path:
+    """stage 目录对应的线上应用目录。
+
+    stage 位于 <线上目录>/.altare/stage/，往上两层就是线上目录。
+    """
+    return project_root.parent.parent
 
 
 def run_sql_file(conn: sqlite3.Connection, path: Path) -> None:
@@ -40,13 +64,44 @@ def main() -> None:
         action="store_true",
         help="如果数据库已存在，先删除再重建",
     )
+    parser.add_argument(
+        "--if-missing",
+        action="store_true",
+        help="库已存在就当没事发生（退出码 0），不存在才建。"
+             "部署脚本用这个，避免每次部署都因为'库已存在'而失败。",
+    )
     args = parser.parse_args()
 
     db_path = Path(args.db)
+    default_path = PROJECT_ROOT / "instance" / "campus.db"
+
+    # ---- Altare 构建暂存目录：把库建到线上真实位置，不要留在 stage 里 ----
+    #
+    # stage 里的 instance/ 会在部署切换时被整份替换到线上，
+    # 留在 stage 等于把线上真实数据换成刚建好的空库。
+    if db_path == default_path and in_altare_stage(PROJECT_ROOT):
+        live_root = altare_live_root(PROJECT_ROOT)
+        live_db = live_root / "instance" / "campus.db"
+
+        # stage 里这个目录一旦存在就会被换到线上，必须清掉
+        shutil.rmtree(default_path.parent, ignore_errors=True)
+
+        if live_db.exists():
+            print(f"检测到 Altare 构建暂存目录，线上数据库已存在（{live_db}），跳过建库。")
+            print("（库留在 stage 里会在部署切换时被换到线上，把真实数据清空）")
+            sys.exit(0)
+
+        # 全新部署：线上还没有库，直接建在线上位置
+        print(f"检测到 Altare 构建暂存目录，改为在线上位置建库：{live_db}")
+        db_path = live_db
+
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     if db_path.exists():
         if not args.reset:
+            if args.if_missing:
+                print(f"数据库已存在，跳过：{db_path}")
+                sys.exit(0)
             print(f"数据库已存在：{db_path}")
             print("如需重建，请加 --reset（会删除现有数据）。")
             sys.exit(1)
