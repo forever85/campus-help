@@ -21,6 +21,7 @@ from app.config import get_config, sqlite_db_path
 from app.extensions import csrf, db, login_manager
 from app.utils.errors import BusinessError
 from app.utils.response import CODE_HTTP_STATUS, build
+from app.utils.urls import current_target
 
 # SRS 8.1：服务器时区 Asia/Shanghai
 os.environ.setdefault("TZ", "Asia/Shanghai")
@@ -131,8 +132,8 @@ def _init_extensions(app: Flask) -> None:
         from flask import redirect, url_for
 
         if request.path.startswith("/admin"):
-            return redirect(url_for("admin.login", next=request.full_path))
-        return redirect(url_for("auth.login", next=request.full_path))
+            return redirect(url_for("admin.login", next=current_target()))
+        return redirect(url_for("auth.login", next=current_target()))
 
 
 def _register_blueprints(app: Flask) -> None:
@@ -337,6 +338,8 @@ def _register_template_helpers(app: Flask) -> None:
             "site_name": site_name,
             "server_now": now(),
             "current_year": now().year,
+            # 登录后跳回当前页时用（别再用 request.full_path，它末尾恒带 "?"）
+            "current_target": current_target,
         }
 
 

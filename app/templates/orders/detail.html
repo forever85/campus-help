@@ -212,6 +212,6 @@
 {% endif %}
 {% if 'appeal' in actions %}
   {{ reason_modal('appealModal', order.id, 'orders.appeal', '发起申诉',
-                  '请说明遇到的问题（必填，管理员会看到）', '提交申诉', 'warning') }}
+                  '请说明遇到的问题（不少于 10 字，管理员会看到）', '提交申诉', 'warning', 10) }}
 {% endif %}
 {% endblock %}

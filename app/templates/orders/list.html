@@ -96,7 +96,7 @@
   </div>
 
   {{ render_pagination(page, 'orders.my_orders',
-                       {'side': side, 'type': biz_type, 'status': status}) }}
+                       {'side': side, 'type': biz_type, 'status': status}, unit='笔') }}
 {% else %}
   <div class="card">
     {{ empty_state('还没有订单',

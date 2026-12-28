@@ -7,6 +7,7 @@
   * pagination  —— 分页
   * permissions —— 登录/角色/账号状态校验
   * state_machine —— 状态机规则定义
+  * urls          —— 登录后跳回当前页的地址
   * validators  —— 字段校验
   * settings    —— 系统设置读取
 """

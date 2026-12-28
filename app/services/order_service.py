@@ -484,8 +484,13 @@ def appeal(order_id: int, operator_id: int, reason: str) -> Order:
     """
     from app.models import User
 
-    if not (reason or "").strip():
+    reason = (reason or "").strip()
+    if not reason:
         raise ValidationError("申诉必须填写原因")
+    # 申诉要交给管理员处理，"有问题"三个字没人能处理。
+    # /prohibited 页面也是这个口径（"不少于 10 字"）。
+    if len(reason) < 10:
+        raise ValidationError("申诉理由不少于 10 个字")
 
     order = get_order(order_id)
     require_participant(order, operator_id)

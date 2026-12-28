@@ -120,7 +120,7 @@
               </button>
             {% else %}
               <a class="btn btn-primary"
-                 href="{{ url_for('auth.login', next=request.full_path) }}">预约服务</a>
+                 href="{{ url_for('auth.login', next=current_target()) }}">预约服务</a>
             {% endif %}
           {% elif kind == 'goods' %}
             {# FR-D05：出售点“我想要”，求购点“供货请联系我”；已预订/已售出后置灰 #}
@@ -131,7 +131,7 @@
                 {% else %}当前不可下单{% endif %}
               </button>
             {% elif not current_user.is_authenticated %}
-              <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.full_path) }}">{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</a>
+              <a class="btn btn-primary" href="{{ url_for('auth.login', next=current_target()) }}">{{ '供货请联系我' if item.trade_type == 'buy' else '我想要' }}</a>
             {% elif current_user.id == item.user_id %}
               <button class="btn btn-primary" disabled>这是你发布的信息</button>
             {% else %}
@@ -142,7 +142,7 @@
             {% if item.status != 'open' %}
               <button class="btn btn-primary" disabled>{{ '任务已结束' if item.status in ('taken','submitted','completed','cancelled','expired') else '当前不可接单' }}</button>
             {% elif not current_user.is_authenticated %}
-              <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.full_path) }}">接单</a>
+              <a class="btn btn-primary" href="{{ url_for('auth.login', next=current_target()) }}">接单</a>
             {% elif current_user.id == item.publisher_id %}
               <button class="btn btn-primary" disabled>这是你发布的任务</button>
             {% else %}
