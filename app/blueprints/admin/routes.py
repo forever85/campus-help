@@ -21,6 +21,7 @@ from flask_login import current_user, login_required
 
 from app.blueprints.admin import admin_bp
 from app.extensions import db
+from app.forms import error_text
 from app.models import (
     Announcement,
     AuditLog,
@@ -294,7 +295,9 @@ def user_status(user_id: int):
 
     form = UserStatusForm()
     if not form.validate_on_submit():
-        flash("请检查填写内容", "error")
+        # 把表单自己写的提示带出来（"必须填写操作原因""原因长度为 2—500 字"），
+        # 别用一句"请检查填写内容"把具体原因吃掉
+        flash(error_text(form), "error")
         return redirect(url_for("admin.user_detail", user_id=user_id))
 
     try:
@@ -319,7 +322,7 @@ def user_credit(user_id: int):
 
     form = CreditForm()
     if not form.validate_on_submit():
-        flash("请检查填写内容", "error")
+        flash(error_text(form), "error")
         return redirect(url_for("admin.user_detail", user_id=user_id))
 
     try:
@@ -344,7 +347,7 @@ def user_reset_password(user_id: int):
 
     form = ResetPasswordForm()
     if not form.validate_on_submit():
-        flash("请检查填写内容", "error")
+        flash(error_text(form), "error")
         return redirect(url_for("admin.user_detail", user_id=user_id))
 
     temporary = admin_user_service.reset_password(user, current_user.id, form.reason.data)

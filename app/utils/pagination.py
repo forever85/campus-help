@@ -87,14 +87,29 @@ def paginate(
         Select(db.func.count()).select_from(stmt.order_by(None).subquery())
     ) or 0
 
+    # 页码越界收敛：page=99 而总共只有 2 页时，落回最后一页。
+    # 不收敛的话列表是空的，但页脚还写着"共 8 条"，看着像数据没了。
+    page = clamp_page(page, total, page_size)
+
     result = db.session.execute(stmt.limit(page_size).offset((page - 1) * page_size))
     items = list(result.scalars().all())
     return Page(items=items, page=page, page_size=page_size, total=total)
 
 
+def clamp_page(page: int, total: int, page_size: int) -> int:
+    """把页码夹到有效范围内（1 .. 总页数）。"""
+    if page_size <= 0:
+        return 1
+    pages = math.ceil(total / page_size)
+    if pages <= 0:
+        return 1
+    return max(1, min(page, pages))
+
+
 def slice_for(items: Sequence[Any], page: int, page_size: int) -> Page:
     """内存列表分页（配置项少、数据量小的场景用）。"""
     total = len(items)
+    page = clamp_page(page, total, page_size)
     start = (page - 1) * page_size
     return Page(
         items=list(items[start : start + page_size]),

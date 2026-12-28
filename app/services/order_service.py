@@ -683,6 +683,49 @@ def _is_buying(order: Order) -> bool:
     return bool(goods and goods.trade_type == "buy")
 
 
+# 列表页用的角色标签（FR-B05）：
+#   服务 -> 我预约 / 被预约
+#   任务 -> 我接单 / 我发布
+#   商品 -> 我买入 / 我卖出（求购方向另算，见 role_labels_short）
+SHORT_ROLE_LABELS = {
+    "service": {"initiator": "我预约", "owner": "被预约"},
+    "task": {"initiator": "我接单", "owner": "我发布"},
+}
+
+
+def role_labels_short(orders, user_id: int) -> dict[int, str]:
+    """批量算每笔订单"我是哪一方"的标签（FR-B05）。
+
+    列表页原来写死"我发起/我接收"，跟需求对不上——三类业务的角色根本不是一回事。
+    商品还分出售与求购两个方向，所以这里先把 goods 一次查出来，
+    免得每单再查一次库。
+    """
+    goods_ids = {o.biz_id for o in orders if o.biz_type == "goods"}
+    buying_ids: set[int] = set()
+    if goods_ids:
+        rows = (
+            db.session.query(Goods.id, Goods.trade_type)
+            .filter(Goods.id.in_(goods_ids))
+            .all()
+        )
+        buying_ids = {row.id for row in rows if row.trade_type == "buy"}
+
+    labels: dict[int, str] = {}
+    for order in orders:
+        role = "initiator" if order.initiator_id == user_id else "owner"
+        labels[order.id] = _short_role_label(order, role, order.biz_id in buying_ids)
+    return labels
+
+
+def _short_role_label(order: Order, role: str, is_buying: bool) -> str:
+    if order.biz_type == "goods":
+        # 出售方向：发布者是卖家；求购方向：发布者是求购方，回应的人才是卖家
+        if role == "initiator":
+            return "我卖出" if is_buying else "我买入"
+        return "我求购" if is_buying else "我卖出"
+    return SHORT_ROLE_LABELS.get(order.biz_type, {}).get(role, "")
+
+
 def business_summary(order: Order) -> dict:
     """订单关联的业务摘要，用于详情页展示。"""
     model = {"service": Service, "goods": Goods, "task": Task}[order.biz_type]
