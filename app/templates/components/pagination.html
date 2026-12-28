@@ -1,12 +1,14 @@
 {# 分页组件。用法：{{ render_pagination(page, 'services.list', extra={'category_id': 3}) }}
-   9.3-4：列表页三态齐全——正常、空状态、错误；分页显示总数与页码。 #}
+   9.3-4：列表页三态齐全——正常、空状态、错误；分页显示总数与页码。
+   unit 是计数单位，默认"条"；订单这类用"笔"的页面传 unit='笔'，
+   免得同一个页面上"共 N 笔"和"共 N 条"两种量词混着出现。 #}
 
-{% macro render_pagination(page, endpoint, extra={}) %}
+{% macro render_pagination(page, endpoint, extra={}, unit='条') %}
 {% if page and page.pages > 1 %}
 <nav aria-label="分页导航" class="mt-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
     <p class="small text-secondary mb-0">
-      共 {{ page.total }} 条，第 {{ page.page }} / {{ page.pages }} 页
+      共 {{ page.total }} {{ unit }}，第 {{ page.page }} / {{ page.pages }} 页
     </p>
     <ul class="pagination pagination-sm mb-0">
       <li class="page-item {{ 'disabled' if not page.has_prev }}">
@@ -36,6 +38,6 @@
   </div>
 </nav>
 {% elif page and page.total %}
-<p class="small text-secondary mt-3 mb-0">共 {{ page.total }} 条</p>
+<p class="small text-secondary mt-3 mb-0">共 {{ page.total }} {{ unit }}</p>
 {% endif %}
 {% endmacro %}

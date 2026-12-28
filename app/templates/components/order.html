@@ -75,7 +75,7 @@
 {% endmacro %}
 
 
-{% macro reason_modal(modal_id, order_id, endpoint, title, hint, label, tone='danger') %}
+{% macro reason_modal(modal_id, order_id, endpoint, title, hint, label, tone='danger', minlength=None) %}
 <div class="modal fade" id="{{ modal_id }}" tabindex="-1" aria-labelledby="{{ modal_id }}Label"
      aria-hidden="true">
   <div class="modal-dialog">
@@ -89,7 +89,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="form-label" for="{{ modal_id }}Reason">{{ hint }}</label>
           <textarea class="form-control" id="{{ modal_id }}Reason" name="reason"
-                    rows="3" maxlength="500" required></textarea>
+                    rows="3" maxlength="500" required
+                    {%- if minlength %} minlength="{{ minlength }}"{% endif %}></textarea>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">再想想</button>

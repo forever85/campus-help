@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from sqlalchemy import Select, or_
+from sqlalchemy import Select, case, or_
 
 from app.extensions import db
 from app.models import Goods, Service, Task, User
@@ -176,7 +176,13 @@ def _visible_task(stmt: Select) -> Select:
 # ------------------------------------------------------------
 def _sorted_service(stmt: Select, sort: str) -> Select:
     if sort == "price_asc":
-        return stmt.order_by(Service.price_cents.asc(), Service.id.desc())
+        # 面议没有价格（price_cents 记 0），跟"免费"一样会顶在最前面。
+        # 面议排在最后，"免费"（真的是 0 元）留在最前。
+        return stmt.order_by(
+            case((Service.price_type == "negotiable", 1), else_=0),
+            Service.price_cents.asc(),
+            Service.id.desc(),
+        )
     if sort == "price_desc":
         return stmt.order_by(Service.price_cents.desc(), Service.id.desc())
     if sort == "credit":

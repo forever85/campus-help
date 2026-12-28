@@ -20,7 +20,7 @@
       <a class="btn btn-primary btn-sm" href="{{ url_for(endpoint) }}">{{ label }}</a>
     {% else %}
       <a class="btn btn-outline-primary btn-sm"
-         href="{{ url_for('auth.login', next=request.full_path) }}">{{ label }}</a>
+         href="{{ url_for('auth.login', next=current_target()) }}">{{ label }}</a>
     {% endif %}
   {% endif %}
 </div>

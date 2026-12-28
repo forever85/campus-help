@@ -12,6 +12,7 @@ from flask_login import current_user, login_required
 
 from app.blueprints.users import users_bp
 from app.extensions import db
+from app.forms import error_text
 from app.forms.auth_forms import ChangePasswordForm
 from app.models import Goods, Service, Task
 from app.services import auth_service, session_service
@@ -89,7 +90,9 @@ def change_password():
     """FR-A07 修改密码：需验证原密码，成功后注销当前会话重新登录。"""
     form = ChangePasswordForm()
     if not form.validate_on_submit():
-        flash("请检查填写内容", "error")
+        # 原来只提示"请检查填写内容"，用户不知道是原密码填错、
+        # 新密码太短还是两次不一致——把表单自己的提示原样带出来。
+        flash(error_text(form), "error")
         return redirect(url_for("users.profile"))
 
     try:
