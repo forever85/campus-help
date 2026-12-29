@@ -59,14 +59,30 @@ def main() -> None:
         "SELECT id, role, credit_score FROM users WHERE student_no = 'ADMIN00001'"
     ).fetchone()
     assert admin and admin["role"] == "admin", "管理员种子数据未创建"
-    role_check = conn.execute(
+    users_table_sql = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
     ).fetchone()["sql"]
     for role in ("user", "admin", "auditor", "support"):
-        assert f"'{role}'" in role_check, f"users.role 枚举缺少 {role}"
+        assert f"'{role}'" in users_table_sql, f"users.role 枚举缺少 {role}"
     category_count = conn.execute("SELECT COUNT(*) AS n FROM categories").fetchone()["n"]
     assert category_count == 18, f"分类数量应为 18，实际 {category_count}"
     print(f"[OK] 管理员 id={admin['id']}，分类 {category_count} 条")
+
+    # 联系方式可见性（FR-B09）：枚举两值、默认 after_order、CHECK 兜底
+    for value in ("private", "after_order"):
+        assert f"'{value}'" in users_table_sql, f"users.contact_visibility 枚举缺少 {value}"
+    visibility = conn.execute(
+        "SELECT contact_visibility FROM users WHERE student_no = 'ADMIN00001'"
+    ).fetchone()["contact_visibility"]
+    assert visibility == "after_order", f"contact_visibility 默认应为 after_order，实际 {visibility}"
+    try:
+        conn.execute(
+            "UPDATE users SET contact_visibility = 'bogus' WHERE student_no = 'ADMIN00001'"
+        )
+        raise AssertionError("contact_visibility 允许了非法取值")
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        print("[OK] contact_visibility 取值受 CHECK 约束（private / after_order）")
 
     # 校区、系统设置、敏感词种子
     campus_count = conn.execute("SELECT COUNT(*) AS n FROM campuses").fetchone()["n"]

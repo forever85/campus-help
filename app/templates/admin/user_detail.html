@@ -38,6 +38,11 @@
             QQ {{ user.contact_qq or '—' }} /
             手机 {{ user.contact_phone or '—' }}
           </dd>
+          <dt class="col-sm-3">可见性</dt>
+          <dd class="col-sm-9">
+            {# FR-B09：用户自己的选择，管理员看不到联系方式时多半就是这项 #}
+            {{ {'after_order': '订单建立后对交易对手可见', 'private': '仅自己可见'}.get(user.contact_visibility, user.contact_visibility) }}
+          </dd>
         </dl>
       </div>
     </div>

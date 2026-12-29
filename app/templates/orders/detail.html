@@ -180,9 +180,20 @@
               <div>微信：{{ contact.wechat or '未填写' }}</div>
               <div>QQ：{{ contact.qq or '未填写' }}</div>
               <div>手机：{{ contact.phone or '未填写' }}</div>
-            {% else %}
+              {% if contact.masked %}
+                <p class="text-secondary mb-0 mt-1">按平台策略，这里只显示脱敏后的号码。</p>
+              {% endif %}
+            {% elif contact_hidden == 'private' %}
+              <p class="text-secondary mb-0">
+                对方设置了「仅自己可见」，联系方式不会展示。
+              </p>
+            {% elif contact_hidden == 'not_yet' %}
               <p class="text-secondary mb-0">
                 订单确认后这里会显示对方的完整联系方式。
+              </p>
+            {% else %}
+              <p class="text-secondary mb-0">
+                暂时无法显示对方的联系方式。
               </p>
             {% endif %}
           </div>

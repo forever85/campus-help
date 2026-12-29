@@ -31,6 +31,7 @@ from app.utils.errors import (
     ValidationError,
 )
 from app.utils.pagination import Page, paginate
+from app.utils.settings import get_setting
 
 
 def generate_order_no() -> str:
@@ -666,6 +667,42 @@ def available_actions(order: Order, role: str) -> list[str]:
 def contact_visible(order: Order) -> bool:
     """BR-07 / 6.3：订单确认后（进行中及之后）双方可见完整联系方式。"""
     return order.status in ("active", "confirming", "completed")
+
+
+def visible_contact(order: Order, peer) -> tuple[dict | None, str]:
+    """对方联系方式（BR-07 / FR-B09 / 4.4 数据可见性规则）。
+
+    返回 (联系方式, 隐藏原因)：
+      * 联系方式为 None 时，隐藏原因说明为什么不给：
+        "private" 对方设了仅自己可见；"not_yet" 订单还没到可见的时候；
+      * 联系方式里的 masked 为 True 表示只给脱敏号码。
+
+    三条规则依次判断：
+      1. 用户自己选了"仅自己可见" → 谁都不给（用户的意愿优先）；
+      2. 平台策略 always（FR-K08，始终可见脱敏）→ 给脱敏号码；
+      3. 平台策略 after_order（默认）→ 订单进行中及之后给完整号码。
+    """
+    if peer is None:
+        return None, "missing"
+
+    if peer.contact_visibility == "private":
+        return None, "private"
+
+    policy = get_setting("contact_visibility") or "after_order"
+    if policy == "always":
+        masked = peer.masked_contact()
+        masked["masked"] = True
+        return masked, ""
+
+    if contact_visible(order):
+        return {
+            "wechat": peer.contact_wechat,
+            "qq": peer.contact_qq,
+            "phone": peer.contact_phone,
+            "masked": False,
+        }, ""
+
+    return None, "not_yet"
 
 
 def role_label(order: Order, role: str) -> str:

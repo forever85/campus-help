@@ -167,3 +167,5 @@ SENSITIVE_LEVEL = ("block", "review")
 SENSITIVE_CATEGORY = ("fraud", "prohibited", "copyright", "harassment", "privacy", "porn", "other")
 IMAGE_TARGET_TYPE = ("service", "goods", "task", "report", "message", "user")
 FAVORITE_TARGET_TYPE = ("service", "goods", "task")
+# 联系方式可见性（FR-B09）：private 仅自己可见；after_order 订单建立后对交易对手可见
+CONTACT_VISIBILITY = ("private", "after_order")

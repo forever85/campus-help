@@ -38,6 +38,9 @@ CREATE TABLE users (
     contact_wechat  TEXT,
     contact_qq      TEXT,
     contact_phone   TEXT,
+    -- FR-B09：联系方式可见性。private 仅自己可见；after_order 订单建立后对交易对手可见
+    contact_visibility TEXT    NOT NULL DEFAULT 'after_order'
+                    CHECK (contact_visibility IN ('private', 'after_order')),
     role            TEXT    NOT NULL DEFAULT 'user'
                     CHECK (role IN ('user', 'admin', 'auditor', 'support')),
     status          TEXT    NOT NULL DEFAULT 'active'
