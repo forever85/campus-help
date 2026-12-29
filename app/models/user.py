@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 from app.models.base import (
+    CONTACT_VISIBILITY,
     CreatedAtMixin,
     EnumText,
     LocalDateTime,
@@ -51,6 +52,12 @@ class User(UserMixin, TimestampMixin, db.Model):
     contact_wechat: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     contact_qq: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     contact_phone: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    contact_visibility: Mapped[str] = mapped_column(
+        EnumText(CONTACT_VISIBILITY),
+        nullable=False,
+        default="after_order",
+        server_default=text("'after_order'"),
+    )
     role: Mapped[str] = mapped_column(
         EnumText(USER_ROLE), nullable=False, default="user", server_default=text("'user'")
     )

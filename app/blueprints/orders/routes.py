@@ -29,18 +29,12 @@ def detail(order_id: int):
 
     summary = order_service.business_summary(order)
 
-    # BR-07：订单确认后才双方可见完整联系方式
+    # BR-07 / FR-B09：联系方式什么时候可见，由平台策略 + 用户自己的选择决定
     peer_id = order_service.counterparty_id(order, current_user.id)
     from app.models import User
 
     peer = db.session.get(User, peer_id)
-    contact = None
-    if order_service.contact_visible(order) and peer is not None:
-        contact = {
-            "wechat": peer.contact_wechat,
-            "qq": peer.contact_qq,
-            "phone": peer.contact_phone,
-        }
+    contact, contact_hidden = order_service.visible_contact(order, peer)
 
     return render_template(
         "orders/detail.html",
@@ -48,6 +42,7 @@ def detail(order_id: int):
         role=role,
         peer=peer,
         contact=contact,
+        contact_hidden=contact_hidden,
         summary=summary,
         actions=order_service.available_actions(order, role),
         timeline=order_service.order_timeline(order),

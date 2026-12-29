@@ -1,29 +1,131 @@
-"""个人中心：我的资料、我的发布（FR-B04）。
+"""个人中心：我的资料、我的发布（FR-B01、FR-B04、FR-B09）。
 
-第 9 步会补齐完整的 FR-B（头像、联系方式、收藏、评价等），
-这里先把"发布后去哪看"这条链路做通：发布成功跳转到「我的发布」，
-按服务/商品/任务分组展示，含审核状态、驳回理由与可执行操作。
+资料编辑、联系方式与可见性、头像上传都在这里；
+收藏、评价等其余 FR-B 功能顺延到 R2。
 """
 
 from __future__ import annotations
 
-from flask import flash, redirect, render_template, url_for
+from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.blueprints.users import users_bp
 from app.extensions import db
 from app.forms import error_text
 from app.forms.auth_forms import ChangePasswordForm
+from app.forms.user_forms import ContactForm, ProfileForm
 from app.models import Goods, Service, Task
-from app.services import auth_service, session_service
+from app.services import auth_service, profile_service, session_service, upload_service
 from app.utils.errors import ValidationError
 
 
-@users_bp.route("/me")
+@users_bp.route("/me", methods=["GET", "POST"])
 @login_required
 def profile():
-    """个人资料页。第 9 步扩展为完整的 FR-B 实现。"""
-    return render_template("users/profile.html", form=ChangePasswordForm())
+    """个人资料：查看 + 编辑（FR-B01）。
+
+    学号不可修改，所以表单里没有这一项；昵称改动要过敏感词校验。
+    """
+    form = ProfileForm(
+        nickname=current_user.nickname or "",
+        college=current_user.college or "",
+        major=current_user.major or "",
+        grade=str(current_user.grade or ""),
+        bio=current_user.bio or "",
+    )
+    # formdata=None：这个表单不在本路由提交，内容一律取自数据库，
+    # 显式声明，免得它跟着本次 POST 的 request.form 走。
+    contact_form = ContactForm(
+        formdata=None,
+        contact_wechat=current_user.contact_wechat or "",
+        contact_qq=current_user.contact_qq or "",
+        contact_phone=current_user.contact_phone or "",
+        contact_visibility=current_user.contact_visibility or "after_order",
+    )
+
+    if request.method == "POST":
+        if form.validate_on_submit():
+            try:
+                profile_service.update_profile(
+                    current_user,
+                    nickname=form.nickname.data,
+                    college=form.college.data,
+                    major=form.major.data,
+                    grade=form.grade.data,
+                    bio=form.bio.data,
+                )
+            except ValidationError as exc:
+                flash(exc.message, "error")
+            else:
+                flash("资料已保存", "success")
+                return redirect(url_for("users.profile"))
+        # 校验没过：带着表单自己的提示重新渲染，别把用户填的东西清空
+        return render_template(
+            "users/profile.html",
+            form=form,
+            password_form=ChangePasswordForm(),
+            contact_form=contact_form,
+        )
+
+    return render_template(
+        "users/profile.html",
+        form=form,
+        password_form=ChangePasswordForm(),
+        contact_form=contact_form,
+    )
+
+
+@users_bp.route("/me/contact", methods=["POST"])
+@login_required
+def update_contact():
+    """保存联系方式与可见性（FR-B09）。"""
+    form = ContactForm()
+    if not form.validate_on_submit():
+        flash(error_text(form), "error")
+        return redirect(url_for("users.profile"))
+
+    try:
+        profile_service.update_contact(
+            current_user,
+            contact_wechat=form.contact_wechat.data,
+            contact_qq=form.contact_qq.data,
+            contact_phone=form.contact_phone.data,
+            contact_visibility=form.contact_visibility.data,
+        )
+    except ValidationError as exc:
+        flash(exc.message, "error")
+        return redirect(url_for("users.profile"))
+
+    flash("联系方式已保存", "success")
+    return redirect(url_for("users.profile"))
+
+
+@users_bp.route("/me/avatar", methods=["POST"])
+@login_required
+def upload_avatar():
+    """上传头像（FR-B02）。
+
+    走 upload_service：魔数校验真实类型、≤2MB、正方形裁剪、UUID 文件名。
+    """
+    file_storage = request.files.get("file") or request.files.get("avatar")
+    if file_storage is None or not file_storage.filename:
+        flash("请选择要上传的头像", "error")
+        return redirect(url_for("users.profile"))
+
+    try:
+        saved = upload_service.save_image(
+            file_storage,
+            user_id=current_user.id,
+            target_type="user",
+            kind="avatar",
+        )
+    except ValidationError as exc:
+        flash(exc.message, "error")
+        return redirect(url_for("users.profile"))
+
+    profile_service.set_avatar(current_user, saved.url)
+    flash("头像已更新", "success")
+    return redirect(url_for("users.profile"))
 
 
 @users_bp.route("/me/posts")

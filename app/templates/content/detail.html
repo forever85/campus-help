@@ -151,7 +151,7 @@
           {% endif %}
           <button class="btn btn-outline-secondary" disabled>收藏</button>
           <button class="btn btn-outline-secondary" disabled>私信</button>
-          <button class="btn btn-outline-danger" disabled>举报</button>
+          {# 举报按钮：FR-J01—FR-J04 顺延至 R2，先不摆一个点了没反应的按钮 #}
           <a class="btn btn-outline-secondary" href="{{ url_for('orders.my_orders') }}">我的订单</a>
         </div>
         {% if kind == 'service' and current_user.is_authenticated %}
@@ -203,7 +203,7 @@
         <p class="mb-2">请在校内公共场所面交，先验货后付款，切勿提前转账。</p>
         <p class="mb-0">
           平台不提供资金担保。发现违规内容请
-          <a href="{{ url_for('main.prohibited') }}">查看违禁品规则</a>并举报。
+          <a href="{{ url_for('main.prohibited') }}">查看违禁品规则</a>。
         </p>
       </div>
     </div>

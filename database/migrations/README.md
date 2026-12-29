@@ -5,9 +5,10 @@
 命名规则：
 
 ```text
-002_add_governance_tables.sql   # 已有：校区、敏感词库、拉黑、登录尝试（= 当前 user_version 2）
-003_add_goods_negotiable.sql    # 下一个新迁移从 003 开始，编号不能与已有文件重复
-004_add_review_tags.sql
+002_add_governance_tables.sql       # 已有：校区、敏感词库、拉黑、登录尝试（= user_version 2）
+003_add_images_user_id.sql          # 已有：图片记上传者（= user_version 3）
+004_add_user_contact_visibility.sql # 已有：联系方式可见性（= user_version 4）
+005_变更说明.sql                    # 下一个新迁移从 005 开始，编号不能与已有文件重复
 ```
 
 > 编号即迁移后的 `PRAGMA user_version`。`001` 未使用——空库由 `init_db.py` 直接执行最新的
@@ -27,10 +28,10 @@
    `database/数据库设计说明.md`；`PRAGMA user_version` 由 `migrate.py` 按文件名编号更新，
    文件里的写法只作说明。
 
-示例（下一个可用编号是 003）：
+示例（下一个可用编号是 005）：
 
 ```sql
--- 003_add_goods_negotiable.sql
+-- 005_add_goods_negotiable.sql
 -- 变更人：服务与商品组
 -- 日期：2026-11-12
 -- 原因：商品支持“价格可议”标记
@@ -43,5 +44,5 @@ CHECK (is_negotiable IN (0, 1));
 
 COMMIT;
 
--- migrate.py 会在提交后把 user_version 更新为 3
+-- migrate.py 会在提交后把 user_version 更新为 5
 ```

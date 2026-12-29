@@ -1,6 +1,6 @@
 # 校园帮 · 校园互助与二手流转平台
 
-需求规格说明书见 [`校园帮-需求规格说明书.md`](校园帮-需求规格说明书.md)（SRS V1.2）。
+需求规格说明书见 [`校园帮-需求规格说明书.md`](校园帮-需求规格说明书.md)（SRS V1.4）。
 本仓库是按 SRS 分步实现的代码库。
 
 ---
@@ -166,6 +166,23 @@ $FLASK check-db
 页面本身不会再甩堆栈：库不可用时返回一句「数据库暂时不可用」，
 完整原因和排查步骤写进服务日志（`journalctl -u campus-help`）。
 
+### 7. 更新已上线的代码（**这次动了表结构就必须做这步**）
+
+```bash
+cd /home/caoyisheng/campus-help
+git pull
+python database/migrate.py --status     # 先看有没有待执行的迁移
+python database/migrate.py              # 有待执行的迁移就执行
+sudo systemctl restart campus-help
+```
+
+`migrate.py` 按 `PRAGMA user_version` 判断哪些迁移还没跑，跑过的按编号跳过；
+但**同一个 .sql 手动重跑两次会报 `duplicate column name`**，所以统一走这个脚本。
+
+**顺序很重要**：新代码一上线，ORM 就会 SELECT 新增的列——表还没改的话页面直接报
+`no such column: xxx`，首页和内容页整片 500（只有 `/health` 还活着）。
+所以是"先跑迁移，再重启服务"，表结构变更和代码上线别拆成两天做。
+
 ---
 
 ## 自检命令
@@ -234,7 +251,7 @@ campus-help/
 | 6 | 订单中心：详情、我的订单、确认/完成/取消/申诉、超时关闭 | FR-F01—F06、FR-B05 | ✅ |
 | 7 | 二手集市：发布/编辑/下架/删除、我想要下单、求购 | FR-D01—D05、D10、FR-B04 | ✅ |
 | 8 | 悬赏任务：发布/编辑/取消/删除、接单、提交与确认 | FR-E01—E07 | ✅ |
-| 9 | 个人中心：资料、我的发布、我的订单、联系方式 | FR-B | ⬜ |
+| 9 | 个人中心：资料、我的发布、我的订单、联系方式 | FR-B | ✅ |
 | 10 | R2 补齐：评价信用、消息通知、举报审核、违禁词 | FR-G/H/J | ⬜ |
 | 11 | R3：定时任务、数据看板、部署、测试补齐 | P2 | ⬜ |
 
@@ -257,6 +274,7 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 | `tests/test_orders.py` | TC-05、TC-06、TC-07、TC-08、TC-20 | 三类订单全链路、取消与超时、并发互斥、越权 403、快照 |
 | `tests/test_goods.py` | TC-06、TC-16、TC-18 | 商品发布、求购、原价校验、违禁词、编辑下架删除、我的发布 |
 | `tests/test_tasks.py` | TC-07 | 任务发布、报酬口径、截止时间、取消与删除、详情可见性 |
+| `tests/test_batch1_fixes.py`—`test_batch4_fixes.py` | — | 四批 bug 修复的回归测试：流程阻断、文案与校验、体验项、资料与联系方式可见性 |
 
 ---
 
@@ -328,6 +346,7 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 |---|---|---|
 | V1.1 | `002_add_governance_tables.sql` | 校区、敏感词库、拉黑、登录尝试四张表；services/goods/tasks 增加 campus_id；reviews 增加 dimension_scores；users.role 扩展 auditor / support |
 | V1.2 | `003_add_images_user_id.sql` | images 增加 user_id 记录上传者，`target_id = 0` 表示尚未绑定到内容——否则 8.3 的“删除已上传但未提交的图片”无法校验归属（10.2 越权要求）。需求文档同步升到 V1.3 |
+| V1.3 | `004_add_user_contact_visibility.sql` | users 增加 contact_visibility 记用户自己的联系方式可见性选择（`private` / `after_order`），默认 `after_order` 与迁移前行为一致。需求文档同步升到 V1.4 |
 
 ---
 
