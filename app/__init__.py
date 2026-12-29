@@ -3,7 +3,11 @@
 约定：
   * 所有扩展在 create_app 里初始化，蓝图用 register_blueprint 挂载；
   * 业务错误（app/utils/errors.py）统一在这里转成响应；
-  * 数据库结构由 database/schema.sql 决定，应用**不建表、不改表**。
+  * 数据库结构由 database/schema.sql 决定，应用**不建表**；
+  * 但启动时会补跑 database/migrations/ 里编号大于 user_version 的迁移
+    （见 app/db_migrate.py）——托管平台没有 shell，没人跑得了 migrate.py，
+    不补跑的话改表结构的批次一上线就整站 500。补跑的是"已有迁移文件"，
+    不是让应用自己发明结构。
 """
 
 from __future__ import annotations
@@ -67,6 +71,14 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     upload_root.mkdir(parents=True, exist_ok=True)
 
     _preflight(app)
+
+    # 托管平台（Altare）没有 shell，Build command 必须留空，没人跑得了
+    # database/migrate.py。改表结构的批次不等迁移跑完就上线，新代码一 SELECT
+    # 新列就报 no such column，整站 500——所以启动时把待执行的迁移补上。
+    # 只补跑编号大于 user_version 的迁移，不建表、不建库文件。
+    from app.db_migrate import run_startup_migrations
+
+    run_startup_migrations(app)
 
     _init_extensions(app)
     _register_blueprints(app)
