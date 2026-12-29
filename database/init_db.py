@@ -12,9 +12,11 @@
 """
 
 import argparse
+import os
 import shutil
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -52,6 +54,34 @@ def run_sql_file(conn: sqlite3.Connection, path: Path) -> None:
     conn.executescript(sql)
 
 
+def pin_shanghai_tz() -> None:
+    """把进程时区钉成 Asia/Shanghai（+08）。
+
+    种子数据里的时间戳是 SQLite 的 ``datetime('now','localtime')`` 写的，
+    用的是**宿主机**时区。在境外托管平台（容器 TZ=UTC）上跑本脚本，
+    写出来的时间戳就比北京时间慢 8 小时。
+
+    逻辑复用 ``app/utils/timezone.py``，但用文件路径直接加载——
+    本脚本只用标准库，不想把 Flask 拖进来（``app.utils`` 包的 __init__
+    会 import Flask）。
+    """
+    import importlib.util
+
+    helper = PROJECT_ROOT / "app" / "utils" / "timezone.py"
+    if helper.is_file():
+        spec = importlib.util.spec_from_file_location("_campus_timezone", helper)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ensure_shanghai_tz()
+        return
+
+    # 脚本被单独拷到别处执行时（旁边没有 app/ 目录），退回最朴素的做法。
+    # 完整逻辑（校验实际偏移、无 tzdata 时退回 POSIX 时区串）在 app/utils/timezone.py 里。
+    os.environ["TZ"] = "Asia/Shanghai"
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="初始化校园帮 SQLite 数据库")
     parser.add_argument(
@@ -71,6 +101,9 @@ def main() -> None:
              "部署脚本用这个，避免每次部署都因为'库已存在'而失败。",
     )
     args = parser.parse_args()
+
+    # 时区先钉死：种子数据里的时间戳走 SQLite 的 localtime，用的是宿主机时区
+    pin_shanghai_tz()
 
     db_path = Path(args.db)
     default_path = PROJECT_ROOT / "instance" / "campus.db"

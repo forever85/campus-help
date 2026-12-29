@@ -8,7 +8,8 @@
 002_add_governance_tables.sql       # 已有：校区、敏感词库、拉黑、登录尝试（= user_version 2）
 003_add_images_user_id.sql          # 已有：图片记上传者（= user_version 3）
 004_add_user_contact_visibility.sql # 已有：联系方式可见性（= user_version 4）
-005_变更说明.sql                    # 下一个新迁移从 005 开始，编号不能与已有文件重复
+005_fix_timezone.sql                # 已有：把宿主机 UTC 写歪的历史时间戳拨回 +08（= user_version 5）
+006_变更说明.sql                    # 下一个新迁移从 006 开始，编号不能与已有文件重复
 ```
 
 > 编号即迁移后的 `PRAGMA user_version`。`001` 未使用——空库由 `init_db.py` 直接执行最新的
@@ -37,10 +38,10 @@
 > 两条路径的规则完全一样：只跑编号大于 `user_version` 的、只认文件自带的
 > `BEGIN/COMMIT`、库文件不存在就跳过（绝不新建空库）。
 
-示例（下一个可用编号是 005）：
+示例（下一个可用编号是 006）：
 
 ```sql
--- 005_add_goods_negotiable.sql
+-- 006_add_goods_negotiable.sql
 -- 变更人：服务与商品组
 -- 日期：2026-11-12
 -- 原因：商品支持“价格可议”标记
@@ -53,5 +54,5 @@ CHECK (is_negotiable IN (0, 1));
 
 COMMIT;
 
--- migrate.py 会在提交后把 user_version 更新为 5
+-- migrate.py 会在提交后把 user_version 更新为 6
 ```

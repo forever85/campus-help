@@ -45,20 +45,22 @@ def _latest_migration_number() -> int:
     return max(num for num, _ in discover_migrations(MIGRATIONS_DIR))
 
 
+def _latest_migration_name() -> str:
+    latest = _latest_migration_number()
+    return [path.name for num, path in discover_migrations(MIGRATIONS_DIR) if num == latest][0]
+
+
 def _old_db(path: Path) -> None:
-    """造一个"还没跑最新迁移"的库：把最新迁移加的列去掉、版本号退回去。
+    """造一个"还没跑最新迁移"的库：按 schema.sql 建库，再把版本号退回去。
 
     这里用"按 schema.sql 建库再回退"来模拟旧库，比手写一份旧结构可靠：
     结构只有一处来源（schema.sql）。
+    版本号退回去就够了——最新迁移是加列（004）还是改数据（005）都一样，
+    迁移执行器只认编号。
     """
     schema_sql = (PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8")
     conn = _build_db(path, schema_sql)
     latest = _latest_migration_number()
-    assert latest == 4, (
-        f"最新迁移已经不是 004 了（现在是 {latest}），"
-        "这个回退方式要跟着改——它假设最新迁移加的是 users.contact_visibility"
-    )
-    conn.execute("ALTER TABLE users DROP COLUMN contact_visibility")
     conn.execute(f"PRAGMA user_version = {latest - 1}")
     conn.commit()
     conn.close()
@@ -68,12 +70,12 @@ def _old_db(path: Path) -> None:
 # 迁移执行器本身
 # ------------------------------------------------------------
 def test_apply_pending_runs_the_pending_migration(tmp_path):
-    """v3 的库上跑一次，列和版本号都要到位。"""
+    """旧库上跑一次，待执行的那条迁移要真的执行，版本号也要跟上。"""
     db_path = tmp_path / "campus.db"
     _old_db(db_path)
 
     applied = apply_pending(db_path, MIGRATIONS_DIR)
-    assert applied == ["004_add_user_contact_visibility.sql"]
+    assert applied == [_latest_migration_name()]
 
     conn = sqlite3.connect(db_path)
     try:
@@ -113,7 +115,9 @@ def test_migration_file_without_own_transaction_is_refused(tmp_path):
 
     bad_dir = tmp_path / "migrations"
     bad_dir.mkdir()
-    (bad_dir / "005_bad.sql").write_text(
+    # 编号要比库里的 user_version 大，才会被当成待执行的迁移
+    bad_name = f"{_latest_migration_number() + 1:03d}_bad.sql"
+    (bad_dir / bad_name).write_text(
         "ALTER TABLE users ADD COLUMN bad TEXT;\n", encoding="utf-8"
     )
 

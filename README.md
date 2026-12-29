@@ -1,6 +1,6 @@
 # 校园帮 · 校园互助与二手流转平台
 
-需求规格说明书见 [`校园帮-需求规格说明书.md`](校园帮-需求规格说明书.md)（SRS V1.5）。
+需求规格说明书见 [`校园帮-需求规格说明书.md`](校园帮-需求规格说明书.md)（SRS V1.6）。
 本仓库是按 SRS 分步实现的代码库。
 
 ---
@@ -282,6 +282,7 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 | `tests/test_tasks.py` | TC-07 | 任务发布、报酬口径、截止时间、取消与删除、详情可见性 |
 | `tests/test_batch1_fixes.py`—`test_batch4_fixes.py` | — | 四批 bug 修复的回归测试：流程阻断、文案与校验、体验项、资料与联系方式可见性 |
 | `tests/test_deactivate_account.py` | — | 注销账号（FR-A11）：进行中订单拦截、二次确认、个人信息脱敏、内容下架、审计留痕 |
+| `tests/test_timezone.py` | — | 时区：强制 +08（不依赖部署环境）、SQLite 与应用层两套时钟对齐、迁移 005 把历史时间戳拨正 |
 | `tests/test_auto_migrate.py` | — | 启动时自动补跑迁移：不建表、不建库文件、只跑待执行的 |
 
 ---
@@ -303,6 +304,11 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 - **时间统一 `YYYY-MM-DD HH:MM:SS`，时区 Asia/Shanghai。** ORM 里用 `LocalDateTime`
   类型，存读都是这个格式；`created_at` 由 SQLite 的 `datetime('now','localtime')` 生成，
   `updated_at` 由 ORM 的 `onupdate` 写入（schema.sql 里的触发器是裸 SQL 更新的兜底）。
+  **时区由应用自己保证**：启动时强制把进程时区设为 Asia/Shanghai（并校验实际偏移，
+  没有 tzdata 的精简镜像上退回等效的 POSIX 时区串），见 `app/utils/timezone.py`。
+  境外托管平台的容器通常预设 `TZ=UTC`，而 `setdefault` 不会覆盖已存在的环境变量——
+  不强制设置的话，数据库写的时间戳会比应用层慢 8 小时，账号锁定、IP 限流、
+  订单超时这些"拿库里时间戳跟当前时间比"的判断会整个失灵（2026-12-29 线上实测）。
 - **状态字段存短英文枚举**，前端显示中文文案。枚举取值以 `app/models/base.py` 为准，
   `tools/check_models.py` 会逐项核对它与 schema 的 CHECK 约束是否一致。
 
