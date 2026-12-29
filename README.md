@@ -183,6 +183,12 @@ sudo systemctl restart campus-help
 `no such column: xxx`，首页和内容页整片 500（只有 `/health` 还活着）。
 所以是"先跑迁移，再重启服务"，表结构变更和代码上线别拆成两天做。
 
+> **托管平台（Altare）没有 shell，跑不了上面的命令怎么办？**
+> 应用启动时会自动补跑待执行的迁移（见 `app/db_migrate.py`），所以在 Altare 上
+> 只要 push + 手动点部署就行，不用手动跑 `migrate.py`。
+> 前提是 **Build command 留空**——一旦那里有命令在 stage 目录里建出 `instance/`，
+> 部署时会把线上的真库整份换掉（2026-12-22 出过这事）。
+
 ---
 
 ## 自检命令
@@ -275,6 +281,7 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 | `tests/test_goods.py` | TC-06、TC-16、TC-18 | 商品发布、求购、原价校验、违禁词、编辑下架删除、我的发布 |
 | `tests/test_tasks.py` | TC-07 | 任务发布、报酬口径、截止时间、取消与删除、详情可见性 |
 | `tests/test_batch1_fixes.py`—`test_batch4_fixes.py` | — | 四批 bug 修复的回归测试：流程阻断、文案与校验、体验项、资料与联系方式可见性 |
+| `tests/test_auto_migrate.py` | — | 启动时自动补跑迁移：不建表、不建库文件、只跑待执行的 |
 
 ---
 
@@ -287,6 +294,9 @@ SRS 12.4 的 TC-01—TC-20 是设计期的用例清单，代码里的实现在 `
 - **`database/schema.sql` 是数据库结构的唯一来源。** 不使用 `db.create_all()`、不使用
   Alembic、不用 ORM 改表。结构变更走 `database/migrations/`，并同步改 schema.sql、
   数据字典与 SRS。
+  （应用启动时会补跑编号大于 `user_version` 的迁移文件——托管平台没有 shell，
+  没人跑得了 `migrate.py`；补跑的是已有迁移文件，建表仍然只走 `init_db.py`。
+  详见 `app/db_migrate.py`。）
 - **金额一律用整数「分」存库**，字段名以 `_cents` 结尾；JSON 接口返回「元」的字符串
   （`"30.00"`），前端不做浮点运算。
 - **时间统一 `YYYY-MM-DD HH:MM:SS`，时区 Asia/Shanghai。** ORM 里用 `LocalDateTime`

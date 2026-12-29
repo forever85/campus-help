@@ -54,6 +54,24 @@ def main() -> None:
     assert expected_views <= views, f"缺少视图：{expected_views - views}"
     print(f"[OK] 表 {len(tables)} 张，视图 {len(views)} 个")
 
+    # schema.sql 的 user_version 必须等于最新迁移的编号。
+    # 对不上会有两种坏结果：
+    #   * schema.sql 里的版本号偏小 -> 新建的库会被 migrate.py 当成"落后"，
+    #     把已经包含在 schema.sql 里的迁移再跑一遍，撞 duplicate column name；
+    #   * 版本号偏大 -> 真实的旧库永远等不到那一条迁移。
+    schema_version = conn.execute("PRAGMA user_version").fetchone()[0]
+    migration_nums = sorted(
+        int(path.name.split("_", 1)[0])
+        for path in (BASE_DIR / "migrations").glob("*.sql")
+        if path.name.split("_", 1)[0].isdigit()
+    )
+    latest = max(migration_nums) if migration_nums else 0
+    assert schema_version == latest, (
+        f"schema.sql 的 user_version = {schema_version}，"
+        f"但最新迁移是 {latest} 号（{BASE_DIR / 'migrations'}）——两者必须一致"
+    )
+    print(f"[OK] schema.sql 的 user_version = {schema_version}，与最新迁移编号一致")
+
     # 种子数据
     admin = conn.execute(
         "SELECT id, role, credit_score FROM users WHERE student_no = 'ADMIN00001'"

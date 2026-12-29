@@ -1,5 +1,5 @@
 -- ============================================================
--- 校园帮 · SQLite 数据库结构（V1.2）
+-- 校园帮 · SQLite 数据库结构（V1.3）
 -- 适用：全班共建一套系统 / 10 周课程项目
 -- 说明：
 --   1. 本文件是数据库结构的唯一来源（Single Source of Truth）。
@@ -12,12 +12,17 @@
 --      迁移脚本见 database/migrations/002_add_governance_tables.sql。
 --   7. V1.2 变更：images 增加 user_id，用于上传归属校验（删除/排序未提交图片）。
 --      迁移脚本见 database/migrations/003_add_images_user_id.sql。
+--   8. V1.3 变更：users 增加 contact_visibility，记用户自己的联系方式可见性选择
+--      （private / after_order，默认 after_order 与迁移前行为一致）。
+--      迁移脚本见 database/migrations/004_add_user_contact_visibility.sql。
+--      上面的 PRAGMA user_version = 4 必须与本文件包含的迁移一一对应：
+--      少了它，新建的库会被 migrate.py 当成"落后于 v4"再跑一遍 004。
 -- ============================================================
 
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 BEGIN TRANSACTION;
 
