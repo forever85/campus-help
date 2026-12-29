@@ -46,7 +46,8 @@
         <div class="small text-secondary">
           {{ item.created_at | dt('%Y-%m-%d %H:%M') }}
           · 浏览 {{ item.view_count }}
-          {% if item.favorite_count is defined %}· 收藏 {{ item.favorite_count }}{% endif %}
+          {# 收藏数不展示：收藏功能还没做（FR-C07 / FR-D08），这一列永远是 0，
+             摆出来会让人以为有收藏功能却找不到入口。随功能一起上线再恢复。 #}
           {% if item.reject_reason %}
             · <span class="text-danger">驳回理由：{{ item.reject_reason }}</span>
           {% endif %}

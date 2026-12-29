@@ -149,9 +149,9 @@
               <button class="btn btn-primary" id="acceptTaskBtn">接单</button>
             {% endif %}
           {% endif %}
-          <button class="btn btn-outline-secondary" disabled>收藏</button>
-          <button class="btn btn-outline-secondary" disabled>私信</button>
-          {# 举报按钮：FR-J01—FR-J04 顺延至 R2，先不摆一个点了没反应的按钮 #}
+          {# 收藏（FR-C07 / FR-D08）、私信（FR-G）、举报（FR-J01—FR-J04）都还没做，
+             页面上不摆点了没反应的按钮——随对应功能一起在 R2 上线。
+             需要联系对方时，订单建立后在订单详情页就能看到完整联系方式。 #}
           <a class="btn btn-outline-secondary" href="{{ url_for('orders.my_orders') }}">我的订单</a>
         </div>
         {% if kind == 'service' and current_user.is_authenticated %}
