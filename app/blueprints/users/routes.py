@@ -1,6 +1,6 @@
 """个人中心：我的资料、我的发布（FR-B01、FR-B04、FR-B09）。
 
-资料编辑、联系方式与可见性、头像上传都在这里；
+资料编辑、联系方式与可见性、头像上传、注销账号都在这里；
 收藏、评价等其余 FR-B 功能顺延到 R2。
 """
 
@@ -13,10 +13,16 @@ from app.blueprints.users import users_bp
 from app.extensions import db
 from app.forms import error_text
 from app.forms.auth_forms import ChangePasswordForm
-from app.forms.user_forms import ContactForm, ProfileForm
+from app.forms.user_forms import ContactForm, DeactivateAccountForm, ProfileForm
 from app.models import Goods, Service, Task
-from app.services import auth_service, profile_service, session_service, upload_service
-from app.utils.errors import ValidationError
+from app.services import (
+    account_service,
+    auth_service,
+    profile_service,
+    session_service,
+    upload_service,
+)
+from app.utils.errors import PermissionDenied, ValidationError
 
 
 @users_bp.route("/me", methods=["GET", "POST"])
@@ -184,6 +190,41 @@ KINDS = {
     "goods": {"prefix": "goods", "label": "二手集市"},
     "task": {"prefix": "tasks", "label": "悬赏任务"},
 }
+
+
+@users_bp.route("/me/deactivate", methods=["GET", "POST"])
+@login_required
+def deactivate():
+    """注销账号（FR-A11）。
+
+    不可逆操作，所以单独一个页面：先讲清楚后果，再用密码 + 学号两道确认。
+    """
+    form = DeactivateAccountForm()
+
+    if request.method == "POST":
+        if not form.validate_on_submit():
+            flash(error_text(form), "error")
+            return render_template("users/deactivate.html", form=form)
+
+        try:
+            account_service.deactivate_account(
+                current_user,
+                form.password.data,
+                form.student_no.data,
+            )
+        except PermissionDenied as exc:
+            flash(exc.message, "error")
+            return redirect(url_for("users.profile"))
+        except ValidationError as exc:
+            flash(exc.message, "error")
+            return render_template("users/deactivate.html", form=form)
+
+        # 注销完立刻踢出会话，别让人还挂着已登录的页面
+        session_service.clear_login()
+        flash("账号已注销，个人信息已脱敏，历史订单保留用于纠纷追溯", "success")
+        return redirect(url_for("main.index"))
+
+    return render_template("users/deactivate.html", form=form)
 
 
 @users_bp.route("/me/password", methods=["POST"])

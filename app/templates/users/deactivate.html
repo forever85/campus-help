@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "macros.html" import render_field %}
+{% block page_title %}注销账号{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card border-danger">
+      <div class="card-header bg-white fw-semibold text-danger">注销账号</div>
+      <div class="card-body">
+        <p class="small mb-2">注销是<b>不可逆</b>的操作，提交后会发生这些变化：</p>
+        <ul class="small text-secondary">
+          <li>账号立即退出登录，<b>之后无法再登录</b>，也没有找回入口；</li>
+          <li>昵称、头像、学号、邮箱、学院专业年级、简介、联系方式等个人信息全部脱敏；</li>
+          <li>你发布的服务、商品、任务会一并下架，不再对外可见；</li>
+          <li>历史订单、评价与操作日志保留，用于纠纷追溯，不再关联到可识别的个人身份。</li>
+        </ul>
+        <p class="small text-secondary mb-3">
+          还有进行中的订单时不能注销，请先完成或取消那些订单。
+        </p>
+
+        <hr>
+
+        <form method="post" action="{{ url_for('users.deactivate') }}" novalidate>
+          {{ form.hidden_tag() }}
+          {{ render_field(form.password, autocomplete="current-password") }}
+          {{ render_field(form.student_no, autocomplete="off") }}
+          <button type="submit" class="btn btn-danger">确认注销账号</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('users.profile') }}">我再想想</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -89,7 +89,10 @@ def enforce_account_status() -> bool:
         return True
     if current_user.status in ("banned", "inactive"):
         clear_login()
-        flash("账号已被封禁，请联系管理员", "error")
+        if current_user.status == "banned":
+            flash("账号已被封禁，请联系管理员", "error")
+        else:
+            flash("账号已注销", "error")
         return False
     return True
 
