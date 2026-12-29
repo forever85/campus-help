@@ -38,11 +38,14 @@
         <span class="status-badge text-bg-warning mt-1">
           <i class="bi bi-megaphone me-1"></i>{{ '置顶' if announcement.is_top else '公告' }}
         </span>
-        <a class="small" href="{{ url_for('main.index') }}#announcement-{{ announcement.id }}">
+        <a class="small" href="{{ url_for('main.announcement_detail', announcement_id=announcement.id) }}">
           {{ announcement.title }}
         </a>
       </div>
     {% endfor %}
+    <div class="text-end mt-1">
+      <a class="small" href="{{ url_for('main.announcements') }}">查看全部公告</a>
+    </div>
   </div>
 </div>
 {% endif %}

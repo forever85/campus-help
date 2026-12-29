@@ -82,19 +82,33 @@ def _task(publisher_id: int, title: str = "代取快递到宿舍楼下") -> Task
 
 
 # ------------------------------------------------------------
-# P9：公告锚点
+# P9：公告链接点得动
 # ------------------------------------------------------------
-def test_announcement_anchor_points_to_an_existing_element(app, client):
-    """首页公告链接的 #announcement-N 必须真有这个 id，否则点了没反应。"""
+def test_home_announcement_links_open_the_detail_page(app, client):
+    """首页公告标题必须链到详情页。
+
+    之前链的是 ``/`` 加 ``#announcement-N`` 锚点，而那个锚点就在链接自己所在的
+    那一行上——点下去只是原地不动，看起来就是"点了没反应"。
+    """
     body = client.get("/").get_data(as_text=True)
 
-    anchors = re.findall(r'href="[^"]*#announcement-(\d+)"', body)
-    assert anchors, "首页应该有公告链接"
+    assert 'href="/#announcement-' not in body, "首页公告不能只指向本页锚点"
 
-    for announcement_id in anchors:
-        assert f'id="announcement-{announcement_id}"' in body, (
-            f"公告 {announcement_id} 的锚点没有对应的元素"
-        )
+    links = re.findall(r'href="(/announcements/\d+)"', body)
+    assert links, "首页应该有公告详情链接"
+
+    for href in links:
+        response = client.get(href)
+        assert response.status_code == 200, f"{href} 打不开"
+        assert "公告" in response.get_data(as_text=True)
+
+
+def test_home_announcement_list_is_reachable(app, client):
+    """首页要能进公告列表页，不然超过 3 条的公告没人看得到。"""
+    body = client.get("/").get_data(as_text=True)
+
+    assert 'href="/announcements"' in body
+    assert client.get("/announcements").status_code == 200
 
 
 # ------------------------------------------------------------
