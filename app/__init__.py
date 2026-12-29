@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import os
-import time
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
@@ -25,12 +24,8 @@ from app.config import get_config, sqlite_db_path
 from app.extensions import csrf, db, login_manager
 from app.utils.errors import BusinessError
 from app.utils.response import CODE_HTTP_STATUS, build
+from app.utils.timezone import ensure_shanghai_tz
 from app.utils.urls import current_target
-
-# SRS 8.1：服务器时区 Asia/Shanghai
-os.environ.setdefault("TZ", "Asia/Shanghai")
-if hasattr(time, "tzset"):
-    time.tzset()
 
 
 @event.listens_for(Engine, "connect")
@@ -79,6 +74,19 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     from app.db_migrate import run_startup_migrations
 
     run_startup_migrations(app)
+
+    # SRS 8.1：服务器时区 Asia/Shanghai。
+    # 必须**强制**设、不能用 setdefault——托管平台的容器常常已经预设了
+    # TZ=UTC，setdefault 不会覆盖它，进程就一直跑在 UTC 上，
+    # 于是 SQLite 的 datetime('now','localtime')（schema.sql 里 39 个列默认值
+    # 和 11 个触发器靠它写时间戳）比应用层写死的 +08 慢 8 小时，
+    # 登录锁定、IP 限流、订单超时这些"拿库里时间戳跟当前时间比"的逻辑全部失灵。
+    # 详见 app/utils/timezone.py。
+    #
+    # 位置很重要：必须在启动迁移**之后**。迁移 005 要按宿主机真实时区算出
+    # 历史数据该拨多少小时，进程时区一旦被钉成 +08 就看不出宿主机在哪了
+    # （宿主机时区跟"进程时区"是两回事，前者是容器的，后者是我们自己设的）。
+    ensure_shanghai_tz()
 
     _init_extensions(app)
     _register_blueprints(app)

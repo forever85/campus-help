@@ -15,14 +15,17 @@
 --   8. V1.3 变更：users 增加 contact_visibility，记用户自己的联系方式可见性选择
 --      （private / after_order，默认 after_order 与迁移前行为一致）。
 --      迁移脚本见 database/migrations/004_add_user_contact_visibility.sql。
---      上面的 PRAGMA user_version = 4 必须与本文件包含的迁移一一对应：
---      少了它，新建的库会被 migrate.py 当成"落后于 v4"再跑一遍 004。
+--   9. V1.4 变更：把宿主机跑在 UTC（境外托管平台）时写歪的历史时间戳拨回 +08。
+--      结构本身没变，只是数据；迁移脚本见 database/migrations/005_fix_timezone.sql。
+--      根因在代码侧已修（app/utils/timezone.py 强制进程时区为 +08）。
+--      上面的 PRAGMA user_version = 5 必须与本文件包含的迁移一一对应：
+--      少了它，新建的库会被 migrate.py 当成"落后于 v5"再跑一遍 005。
 -- ============================================================
 
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 BEGIN TRANSACTION;
 
