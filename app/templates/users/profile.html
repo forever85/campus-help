@@ -45,7 +45,7 @@
           <dd class="col-sm-9">{{ current_user.credit_score }}（{{ current_user.credit_level }}）</dd>
           <dt class="col-sm-3">账号状态</dt>
           <dd class="col-sm-9">
-            {{ {'active': '正常', 'muted': '禁言', 'banned': '封禁', 'inactive': '未激活'}.get(current_user.status, current_user.status) }}
+            {{ {'active': '正常', 'muted': '禁言', 'banned': '封禁', 'inactive': '已注销'}.get(current_user.status, current_user.status) }}
           </dd>
         </dl>
 
@@ -81,7 +81,7 @@
     </div>
 
     {# ---- 修改密码（FR-A07） ---- #}
-    <div class="card">
+    <div class="card mb-4">
       <div class="card-header bg-white fw-semibold">修改密码</div>
       <div class="card-body">
         <form method="post" action="{{ url_for('users.change_password') }}" novalidate>
@@ -94,6 +94,21 @@
         <p class="small text-secondary mt-3 mb-0">
           修改成功后需要重新登录。新密码 8—32 位且同时包含字母和数字。
         </p>
+      </div>
+    </div>
+
+    {# ---- 注销账号（FR-A11） ---- #}
+    <div class="card mb-4 border-danger">
+      <div class="card-header bg-white fw-semibold text-danger">注销账号</div>
+      <div class="card-body">
+        <p class="small text-secondary">
+          注销后账号无法再登录，个人信息（昵称、头像、学号、联系方式等）会全部脱敏，
+          已发布的内容一并下架；历史订单与评价保留，用于纠纷追溯。
+          还有进行中的订单时不能注销。
+        </p>
+        <a class="btn btn-outline-danger btn-sm" href="{{ url_for('users.deactivate') }}">
+          申请注销账号
+        </a>
       </div>
     </div>
 

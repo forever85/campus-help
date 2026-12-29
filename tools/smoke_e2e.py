@@ -17,8 +17,13 @@ import re, sys, json
 import urllib.request, urllib.parse, http.cookiejar
 
 import os
+from datetime import datetime, timedelta
 
 BASE = os.environ.get("SMOKE_BASE", "http://127.0.0.1:5000")
+
+# 预约时间必须晚于当前时间（服务端会校验，FR-C06），所以这里动态往后推，
+# 写死一个日期的话，过了一天这个冒烟脚本就必然失败。
+APPOINTMENT_AT = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -177,7 +182,7 @@ t = m.group(1) if m else None
 import urllib.request as ur
 req = ur.Request(BASE + "/api/orders", data=json.dumps({
     "biz_type": "service", "biz_id": int(svc_id),
-    "appointment_at": "2026-12-25 14:00:00",
+    "appointment_at": APPOINTMENT_AT,
     "requirement": "需要重装系统并安装常用办公软件", "note": "周末方便"}).encode(),
     headers={"Content-Type": "application/json", "X-CSRFToken": t or ""})
 try:

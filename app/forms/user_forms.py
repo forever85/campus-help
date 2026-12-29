@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from flask_wtf import FlaskForm
 from wtforms import (
+    PasswordField,
     SelectField,
     StringField,
     SubmitField,
@@ -76,3 +77,21 @@ class ContactForm(FlaskForm):
         validators=[DataRequired(message="请选择联系方式可见性")],
     )
     submit = SubmitField("保存联系方式")
+
+
+class DeactivateAccountForm(FlaskForm):
+    """注销账号确认（FR-A11）。
+
+    注销不可逆，SRS 10.5 要求敏感操作二次确认，所以这里要密码 + 学号两道：
+    光有密码，捡到别人已登录的浏览器就能把人家账号注销掉。
+    """
+
+    password = PasswordField(
+        "登录密码",
+        validators=[DataRequired(message="请填写登录密码")],
+    )
+    student_no = StringField(
+        "学号",
+        validators=[DataRequired(message="请填写学号")],
+    )
+    submit = SubmitField("确认注销账号")
