@@ -51,6 +51,7 @@ def render_list(kind: str):
         categories=catalog_service.category_options(BIZ_CATEGORY[kind]),
         campuses=catalog_service.campus_options(),
         sort_choices=content_service.sort_choices(kind),
+        active_filter_count=filters.active_count(),
     )
 
 
