@@ -185,3 +185,69 @@ def test_schema_user_version_matches_latest_migration():
     match = re.search(r"PRAGMA user_version\s*=\s*(\d+)", schema_sql)
     assert match, "schema.sql 里没有 PRAGMA user_version"
     assert int(match.group(1)) == _latest_migration_number()
+
+
+# ------------------------------------------------------------
+# 多 worker 同时启动：迁移只能跑一遍
+# ------------------------------------------------------------
+def test_concurrent_startup_migrations_run_only_once(tmp_path):
+    """两个进程同时跑启动迁移时，同一条迁移只该执行一遍。
+
+    2026-12-29 线上踩过：托管平台用 gunicorn 起 2 个 worker，两个进程同时
+    跑启动迁移，谁都没来得及把 user_version 推进去，于是同一条迁移被执行了两遍。
+    结构迁移第二遍会撞 "duplicate column name" 报错（还有版本号检查兜底），
+    但**数据迁移不会报错**——它安安静静地做两遍，线上时间戳就多拨了 8 小时。
+    """
+    import subprocess
+    import sys
+    import textwrap
+
+    db_path = tmp_path / "campus.db"
+    conn = _build_db(
+        db_path,
+        (PROJECT_ROOT / "database" / "schema.sql").read_text(encoding="utf-8"),
+    )
+    conn.execute("CREATE TABLE _counter (n INTEGER NOT NULL)")
+    conn.execute("INSERT INTO _counter (n) VALUES (0)")
+    conn.execute("PRAGMA user_version = 4")
+    conn.commit()
+    conn.close()
+
+    mig_dir = tmp_path / "migrations"
+    mig_dir.mkdir()
+    # 迁移里塞一段耗时的计算，把竞态窗口撑到秒级——不然两个进程很容易错开
+    (mig_dir / "005_count.sql").write_text(
+        textwrap.dedent(
+            """
+            BEGIN TRANSACTION;
+            UPDATE _counter SET n = n + 1;
+            WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 3000000)
+            SELECT count(*) FROM c;
+            COMMIT;
+            """
+        ).strip(),
+        encoding="utf-8",
+    )
+
+    script = textwrap.dedent(
+        f"""
+        import sys
+        sys.path.insert(0, {str(PROJECT_ROOT)!r})
+        from pathlib import Path
+        from database.migrations_runner import apply_pending
+        apply_pending(Path({str(db_path)!r}), Path({str(mig_dir)!r}))
+        """
+    ).strip()
+
+    procs = [subprocess.Popen([sys.executable, "-c", script]) for _ in range(2)]
+    for proc in procs:
+        assert proc.wait(timeout=120) == 0
+
+    conn = sqlite3.connect(db_path)
+    try:
+        assert conn.execute("SELECT n FROM _counter").fetchone()[0] == 1, (
+            "同一条迁移被执行了不止一遍——多 worker 同时启动时的竞态没挡住"
+        )
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    finally:
+        conn.close()
