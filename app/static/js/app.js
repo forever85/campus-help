@@ -55,6 +55,27 @@
     }
   };
 
+  // ---- 筛选条：下拉框一改就筛选 ----
+  // 分类、校区、成色、排序这些是用鼠标选的，改完期望列表立刻跟着变，
+  // 不用再去找「筛选」按钮（窄屏上那个按钮被挤到筛选条下面，最容易漏掉，
+  // 用户会以为"点了没反应"）。
+  // 价格上下限是手输的，所以只接管 select；输入框仍然靠「筛选」按钮提交。
+  // 没有 JS 时表单照样能提交（按钮还在）。
+  document.addEventListener('change', function (event) {
+    var select = event.target;
+    if (!select || select.tagName !== 'SELECT') return;
+    if (typeof select.closest !== 'function') return;
+    var form = select.closest('form[data-auto-submit]');
+    if (!form) return;
+    // requestSubmit() 会走 submit 事件，页面别处的防重复提交逻辑照样生效；
+    // 老浏览器没有这个方法，退回 form.submit()。
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit();
+    } else {
+      form.submit();
+    }
+  });
+
   // ---- 轻提示（Toast） ----
   // 用法：showToast('已发布，等待审核', 'success')
   window.showToast = function (message, type) {
