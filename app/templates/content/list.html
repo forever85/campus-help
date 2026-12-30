@@ -25,8 +25,9 @@
   {% endif %}
 </div>
 
-{# 筛选条：条件全部走 URL 查询参数，刷新与翻页都能保留（SRS 9.2、FR-I02） #}
-<form class="card mb-3" method="get" action="{{ request.path }}">
+{# 筛选条：条件全部走 URL 查询参数，刷新与翻页都能保留（SRS 9.2、FR-I02）
+   data-auto-submit：下拉框一改就自动提交（见 app/static/js/app.js） #}
+<form class="card mb-3" method="get" action="{{ request.path }}" data-auto-submit>
   <div class="card-body py-3">
     <div class="row g-2 align-items-end">
       <div class="col-6 col-md-3 col-lg-2">
