@@ -26,8 +26,27 @@
 </div>
 
 {# 筛选条：条件全部走 URL 查询参数，刷新与翻页都能保留（SRS 9.2、FR-I02）
-   data-auto-submit：下拉框一改就自动提交（见 app/static/js/app.js） #}
-<form class="card mb-3" method="get" action="{{ request.path }}" data-auto-submit>
+   data-auto-submit：下拉框一改就自动提交（见 app/static/js/app.js）
+   窄屏上整条筛选折进「筛选」按钮里（SRS 9.2「移动端折叠为筛选按钮」）；
+   宽屏（>=768px）用 d-md-block 让它常驻显示。 #}
+<noscript>
+  {# 没有 JavaScript 就展开不了折叠面板，那还不如直接显示出来 #}
+  <style>#list-filter { display: block !important; }</style>
+</noscript>
+
+<div class="d-flex align-items-center gap-2 mb-3 d-md-none">
+  <button class="btn btn-outline-primary btn-sm" type="button"
+          data-bs-toggle="collapse" data-bs-target="#list-filter"
+          aria-expanded="false" aria-controls="list-filter">
+    <i class="bi bi-funnel me-1"></i>筛选{% if active_filter_count %}（{{ active_filter_count }}）{% endif %}
+  </button>
+  {% if active_filter_count %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ request.path }}">重置</a>
+  {% endif %}
+</div>
+
+<div class="collapse d-md-block" id="list-filter">
+  <form class="card mb-3" method="get" action="{{ request.path }}" data-auto-submit>
   <div class="card-body py-3">
     <div class="row g-2 align-items-end">
       <div class="col-6 col-md-3 col-lg-2">
@@ -136,6 +155,7 @@
     </div>
   </div>
 </form>
+</div>
 
 <p class="small text-secondary">
   共 {{ page.total }} 条{% if filters.keyword %}，关键词「{{ filters.keyword }}」{% endif %}

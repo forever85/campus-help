@@ -134,6 +134,27 @@ class ContentFilters:
         data.update(overrides)
         return {key: value for key, value in data.items() if value not in (None, "")}
 
+    def active_count(self) -> int:
+        """当前生效了几个筛选条件。
+
+        窄屏上筛选条是折进「筛选」按钮里的，折叠起来之后看不见选了哪几项，
+        按钮上得标个数字（"筛选（2）"），不然用户不知道筛选还在生效。
+        排序不算筛选条件——它一直有默认值。
+        """
+        fields = (
+            self.keyword,
+            self.category_id,
+            self.campus_id,
+            self.min_price,
+            self.max_price,
+            self.price_type,
+            self.service_mode,
+            self.trade_type,
+            self.condition,
+            self.reward_type,
+        )
+        return sum(1 for value in fields if value not in (None, ""))
+
 
 # ------------------------------------------------------------
 # 关键词
