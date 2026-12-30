@@ -26,11 +26,19 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 MIGRATION_PATTERN = re.compile(r"^(\d+)_.*\.sql$")
+
+# 跨进程迁移锁：放在库文件旁边（instance/ 被 gitignore，不进仓库）。
+# 后缀跟库文件区分开，别被当成库。
+MIGRATE_LOCK_SUFFIX = ".migrate.lock"
+# 抢不到锁时最多等多久（秒）。超过就认为锁是残留的，强行接管。
+LOCK_WAIT_SECONDS = 60.0
 
 # 迁移文件必须自带事务：sqlite3.executescript() 在执行前会隐式提交，
 # 中途失败时失败点之前的语句已经落库，靠外层 rollback() 收不回来。
@@ -98,9 +106,35 @@ def apply_pending(db_path: Path, migrations_dir: Path) -> list[str]:
     **库文件不存在就直接返回空**——这里绝不创建库文件：
     空库要走 ``database/init_db.py``，那是另一条路径；
     托管平台上更不能由应用随手在旁边建一个空库出来。
+
+    **同一时刻只允许一个进程跑迁移**（2026-12-29 线上踩过）：
+    托管平台用 gunicorn 起 2 个 worker，两个进程会**同时**跑启动迁移，
+    谁都没来得及把 ``user_version`` 推进去，于是同一条迁移被执行了两遍。
+    结构迁移第二遍会撞 "duplicate column name" 而报错（被下面的
+    版本号检查兜住），但**数据迁移不会报错**——它会安安静静地做两遍，
+    线上历史时间戳就被多拨了 8 小时。
+
+    所以这里加一把跨进程的锁：抢不到锁的进程等另一个跑完，
+    等不到（对方崩了、锁文件残留）就按超时强行接管。
     """
     if not db_path.is_file():
         return []
+
+    lock_path = db_path.with_name(db_path.name + MIGRATE_LOCK_SUFFIX)
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while not _acquire_lock(lock_path):
+        # 别的进程正在迁移。等它把版本号推进上去就轮到我们了。
+        if _version_reached(db_path, migrations_dir):
+            return []
+        if time.monotonic() > deadline:
+            # 锁可能是上次进程崩了留下的残留：超时后强行接管。
+            try:
+                lock_path.unlink()
+            except FileNotFoundError:
+                pass
+            deadline = time.monotonic() + LOCK_WAIT_SECONDS
+            continue
+        time.sleep(0.2)
 
     conn = sqlite3.connect(db_path)
     try:
@@ -117,5 +151,40 @@ def apply_pending(db_path: Path, migrations_dir: Path) -> list[str]:
                 raise
             applied.append(path.name)
         return applied
+    finally:
+        conn.close()
+        try:
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _acquire_lock(lock_path: Path) -> bool:
+    """抢迁移锁。抢到返回 True，已经有人拿着返回 False。"""
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    try:
+        os.write(fd, str(os.getpid()).encode("ascii"))
+    finally:
+        os.close(fd)
+    return True
+
+
+def _version_reached(db_path: Path, migrations_dir: Path) -> bool:
+    """库是不是已经到最新迁移了（另一个进程刚跑完）。
+
+    对方正在写库时读版本号可能被锁住（WAL 模式下不会，别的模式会），
+    读不到就当"还没到"，继续等——等不到就超时接管。
+    """
+    try:
+        conn = sqlite3.connect(db_path, timeout=1.0)
+    except sqlite3.Error:  # pragma: no cover - 连不上就当没到
+        return False
+    try:
+        return not pending_migrations(conn, migrations_dir)
+    except sqlite3.Error:
+        return False
     finally:
         conn.close()
