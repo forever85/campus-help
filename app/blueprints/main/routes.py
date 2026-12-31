@@ -20,6 +20,7 @@ def _home_context() -> dict:
     from app.extensions import db
     from app.models import Announcement
     from app.services import catalog_service, content_service
+    from app.services.listing_view import covers_for
 
     announcements = (
         db.session.query(Announcement)
@@ -29,6 +30,10 @@ def _home_context() -> dict:
         .all()
     )
 
+    latest_services = content_service.latest_services(6)
+    latest_goods = content_service.latest_goods(6)
+    latest_tasks = content_service.latest_tasks(6)
+
     return {
         "stats": _home_stats(),
         "announcements": announcements,
@@ -36,9 +41,14 @@ def _home_context() -> dict:
             kind: catalog_service.category_options(kind)
             for kind in ("service", "goods", "task")
         },
-        "latest_services": content_service.latest_services(6),
-        "latest_goods": content_service.latest_goods(6),
-        "latest_tasks": content_service.latest_tasks(6),
+        "latest_services": latest_services,
+        "latest_goods": latest_goods,
+        "latest_tasks": latest_tasks,
+        "covers": covers_for(
+            [("service", item.id) for item in latest_services]
+            + [("goods", item.id) for item in latest_goods]
+            + [("task", item.id) for item in latest_tasks]
+        ),
     }
 
 

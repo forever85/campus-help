@@ -24,7 +24,7 @@
 {% endmacro %}
 
 
-{% macro content_card(item, kind, keyword=none) %}
+{% macro content_card(item, kind, keyword=none, cover=none) %}
 {% set endpoints = {'service': ('services.detail', 'service_id'),
                     'goods': ('goods.detail', 'goods_id'),
                     'task': ('tasks.detail', 'task_id')} %}
@@ -32,6 +32,11 @@
 {# Jinja 不支持动态关键字名，用字典展开传给 url_for #}
 {% set url_kwargs = {endpoints[kind][1]: item.id} %}
 <div class="card h-100 content-card">
+  {% if cover %}
+    {# 封面图（9.2 卡片字段）：列表页用缩略图，详情页用原图 #}
+    <img src="{{ cover.url | thumbnail }}" class="card-img-top content-card-cover"
+         alt="{{ item.title }} 封面" loading="lazy">
+  {% endif %}
   <div class="card-body d-flex flex-column">
     <h3 class="h6 card-title mb-2">
       {% if keyword %}

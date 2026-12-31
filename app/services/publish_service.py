@@ -146,3 +146,14 @@ def bind_images(biz_type: str, biz_id: int, user_id: int, image_ids: list[int]) 
     from app.services.upload_service import bind_images as _bind
 
     _bind(biz_type, biz_id, user_id, image_ids)
+
+
+def sync_images(biz_type: str, biz_id: int, user_id: int, image_ids: list[int]) -> None:
+    """编辑内容时，把图片同步成 image_ids 里的那些。
+
+    之前编辑页把 image_ids 清空了，bind_images 收到空列表什么也不做——
+    用户看到的是"图片区空空的"，之前传的那几张既看不见也管不着。
+    """
+    from app.services.upload_service import sync_images as _sync
+
+    _sync(biz_type, biz_id, user_id, image_ids)

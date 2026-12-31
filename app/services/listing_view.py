@@ -11,7 +11,7 @@ from flask import render_template, request
 
 from app.extensions import db
 from app.models import Goods, Service, Task
-from app.services import catalog_service, content_service
+from app.services import catalog_service, content_service, upload_service
 from app.services.content_service import ContentFilters
 from app.utils.pagination import Page, read_page_args
 
@@ -23,6 +23,21 @@ LISTERS = {
 
 # 每类业务的分类筛选项
 BIZ_CATEGORY = {"service": "service", "goods": "goods", "task": "task"}
+
+
+def covers_for(items: list[tuple[str, int]]) -> dict[tuple[str, int], object]:
+    """一批 (业务类型, 内容 id) 的封面图，一次查完，避免 N+1。
+
+    返回 {(业务类型, 内容 id): 图片行}。
+    """
+    covers: dict[tuple[str, int], object] = {}
+    by_type: dict[str, list[int]] = {}
+    for kind, item_id in items:
+        by_type.setdefault(kind, []).append(item_id)
+    for kind, ids in by_type.items():
+        for item_id, row in upload_service.covers_for(kind, ids).items():
+            covers[(kind, item_id)] = row
+    return covers
 
 
 def render_list(kind: str):
@@ -52,6 +67,7 @@ def render_list(kind: str):
         campuses=catalog_service.campus_options(),
         sort_choices=content_service.sort_choices(kind),
         active_filter_count=filters.active_count(),
+        covers=covers_for([(kind, item.id) for item in page_obj.items]),
     )
 
 
@@ -95,6 +111,9 @@ def render_detail(kind: str, content_id: int):
     owner = item.user if kind != "task" else item.publisher
     owner_profile = _owner_profile(owner)
 
+    # FR-C05 / FR-D04：详情页要展示图片（之前只有后台审核队列看得到）
+    images = upload_service.images_for(kind, item.id)
+
     return render_template(
         "content/detail.html",
         kind=kind,
@@ -103,6 +122,7 @@ def render_detail(kind: str, content_id: int):
         owner_profile=owner_profile,
         categories=catalog_service.category_options(BIZ_CATEGORY[kind]),
         is_owner=is_owner,
+        images=images,
     )
 
 

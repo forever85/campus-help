@@ -13,7 +13,7 @@ from app.blueprints.goods import goods_bp
 from app.extensions import db
 from app.forms.content_forms import GoodsForm
 from app.models import Goods
-from app.services import catalog_service, publish_service
+from app.services import catalog_service, publish_service, upload_service
 from app.services.state_service import transition_content
 from app.utils.errors import BusinessError, PermissionDenied, ValidationError
 from app.utils.permissions import active_required, ensure_owner
@@ -113,7 +113,7 @@ def publish():
             publish_service.assert_can_publish(current_user)
             goods = _apply_form(form)
             db.session.flush()
-            publish_service.bind_images(
+            publish_service.sync_images(
                 "goods", goods.id, current_user.id, _parse_image_ids(form.image_ids.data)
             )
             db.session.commit()
@@ -121,14 +121,14 @@ def publish():
             db.session.rollback()
             flash(exc.message, "error")
             return (
-                render_template("goods/publish.html", form=form),
+                render_template("goods/publish.html", form=form, images=[]),
                 CODE_HTTP_STATUS.get(exc.code, 400),
             )
 
         flash("已提交，等待管理员审核", "success")
         return redirect(url_for("users.posts"))
 
-    return render_template("goods/publish.html", form=form)
+    return render_template("goods/publish.html", form=form, images=[])
 
 
 @goods_bp.route("/goods/<int:goods_id>/edit", methods=["GET", "POST"])
@@ -158,6 +158,10 @@ def edit(goods_id: int):
     form = GoodsForm(obj=goods)
     _form_choices(form)
 
+    # 编辑页要能看到之前传的那几张图：把已绑定的图片填进表单，
+    # 提交时按这份名单同步（去掉的删掉、新传的绑上）。
+    images = upload_service.images_for("goods", goods.id)
+
     if request.method == "GET":
         from app.utils.money import cents_to_yuan
 
@@ -168,24 +172,24 @@ def edit(goods_id: int):
             if goods.original_price_cents
             else ""
         )
-        form.image_ids.data = ""
+        form.image_ids.data = ",".join(str(image.id) for image in images)
 
     if form.validate_on_submit():
         try:
             goods = _apply_form(form, goods)
-            publish_service.bind_images(
+            publish_service.sync_images(
                 "goods", goods.id, current_user.id, _parse_image_ids(form.image_ids.data)
             )
             db.session.commit()
         except BusinessError as exc:
             db.session.rollback()
             flash(exc.message, "error")
-            return render_template("goods/publish.html", form=form), CODE_HTTP_STATUS.get(exc.code, 400)
+            return render_template("goods/publish.html", form=form, images=images), CODE_HTTP_STATUS.get(exc.code, 400)
 
         flash("已保存，修改后的内容需重新审核", "success")
         return redirect(url_for("users.posts"))
 
-    return render_template("goods/publish.html", form=form, editing=goods)
+    return render_template("goods/publish.html", form=form, images=images, editing=goods)
 
 
 @goods_bp.route("/goods/<int:goods_id>/offline", methods=["POST"])

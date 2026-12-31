@@ -324,6 +324,17 @@ def _register_template_helpers(app: Flask) -> None:
             return ""
         return value.strftime(fmt)
 
+    @app.template_filter("thumbnail")
+    def thumbnail_filter(value) -> str:
+        """原图地址 -> 缩略图地址。
+
+        images 表只存原图地址，缩略图是同目录下的 thumb_ 前缀文件（见
+        app/services/upload_service.py），所以按同样的规则推出来。
+        """
+        from app.services.upload_service import thumbnail_url
+
+        return thumbnail_url(value or "")
+
     @app.template_filter("highlight")
     def highlight_filter(text, keyword) -> Markup:
         """把关键词高亮出来（FR-I01）。

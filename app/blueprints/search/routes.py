@@ -35,6 +35,15 @@ def search():
     if filters.keyword:
         results = content_service.search_all(filters.keyword, filters, biz_type, page, page_size)
 
+    # 卡片封面图（9.2 卡片字段）：一次查完，别一条一条查
+    from app.services.listing_view import covers_for
+
+    cover_items = []
+    for result_key, kind in (("services", "service"), ("goods", "goods"), ("tasks", "task")):
+        group = (results or {}).get(result_key)
+        if group is not None:
+            cover_items += [(kind, item.id) for item in group.items]
+
     return render_template(
         "search/search.html",
         biz_type=biz_type,
@@ -45,6 +54,7 @@ def search():
         categories=catalog_service.category_options("service"),
         campuses=catalog_service.campus_options(),
         sort_labels=content_service.SORT_OPTIONS,
+        covers=covers_for(cover_items),
     )
 
 
