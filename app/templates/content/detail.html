@@ -9,6 +9,34 @@
   <div class="col-lg-8">
     <div class="card mb-3">
       <div class="card-body">
+        {# 图片区（FR-C05 / FR-D04 / 9.2）：之前只有后台审核队列看得到图片 #}
+        {% if images %}
+          <div class="mb-3">
+            <div id="content-images" class="carousel slide" data-bs-ride="carousel">
+              <div class="carousel-inner">
+                {% for image in images %}
+                  <div class="carousel-item {% if loop.first %}active{% endif %}">
+                    <img src="{{ image.url }}" class="d-block w-100 rounded"
+                         alt="{{ item.title }} 图片 {{ loop.index }}"
+                         style="max-height:420px;object-fit:contain;background:#f8f9fa;">
+                  </div>
+                {% endfor %}
+              </div>
+              {% if images|length > 1 %}
+                <button class="carousel-control-prev" type="button"
+                        data-bs-target="#content-images" data-bs-slide="prev">
+                  <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                  <span class="visually-hidden">上一张</span>
+                </button>
+                <button class="carousel-control-next" type="button"
+                        data-bs-target="#content-images" data-bs-slide="next">
+                  <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                  <span class="visually-hidden">下一张</span>
+                </button>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
           <h1 class="h4 mb-0">{{ item.title }}</h1>
           {# 9.3-8：状态标签必须带文字 #}

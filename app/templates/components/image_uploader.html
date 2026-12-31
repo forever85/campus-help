@@ -1,12 +1,25 @@
 {# 图片上传控件。上传到 /api/uploads/images，返回 id 后写进隐藏字段，
-   提交内容时由业务层绑定到内容上（见 publish_service.bind_images）。 #}
+   提交内容时由业务层绑定到内容上（见 publish_service.bind_images）。
 
-{% macro image_uploader(image_ids_value='', max_count=5) %}
-<div class="mb-3" data-image-uploader data-max="{{ max_count }}">
+   images：内容已有的图片（编辑页传进来）。编辑页要把之前传的那几张显示出来，
+   不然用户一进来看到的是空的图片区，以为图没了。 #}
+
+{% macro image_uploader(image_ids_value='', max_count=5, images=[], target_type='') %}
+<div class="mb-3" data-image-uploader data-max="{{ max_count }}"
+     data-target-type="{{ target_type }}">
   <label class="form-label">图片（最多 {{ max_count }} 张）</label>
 
   <div class="d-flex flex-wrap gap-2 mb-2" data-image-list>
-    {# 已有图片由模板渲染 #}
+    {# 已有图片由模板渲染；删除按钮带 data-bound，点了只从表单里去掉，提交时统一删 #}
+    {% for image in images %}
+      <div class="position-relative border rounded" style="width:96px;height:96px;">
+        <img src="{{ image.url | thumbnail }}" alt="图片"
+             style="width:96px;height:96px;object-fit:cover;" class="rounded">
+        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1"
+                data-remove="{{ image.id }}" data-bound="1"
+                style="padding:0 6px;line-height:1.2;">×</button>
+      </div>
+    {% endfor %}
   </div>
 
   <input type="hidden" name="image_ids" value="{{ image_ids_value }}"

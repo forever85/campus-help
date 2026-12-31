@@ -79,7 +79,7 @@
           <div class="row g-3">
             {% for item in page.items %}
               <div class="col-12 col-sm-6 col-lg-4">
-                {{ content_card(item, kind, filters.keyword) }}
+                {{ content_card(item, kind, filters.keyword, covers.get((kind, item.id))) }}
               </div>
             {% endfor %}
           </div>

@@ -252,6 +252,80 @@ def bind_images(target_type: str, target_id: int, user_id: int, image_ids: list[
     db.session.commit()
 
 
+def thumbnail_url(url: str) -> str:
+    """原图地址 -> 缩略图地址。
+
+    images 表只存原图地址，缩略图是同目录下的 ``thumb_`` 前缀文件
+    （见 save_image），所以这里按同样的规则推出来，不用再存一列。
+    """
+    if not url:
+        return ""
+    directory, _, filename = url.rpartition("/")
+    if not directory:
+        return url
+    return f"{directory}/thumb_{filename}"
+
+
+def images_for(target_type: str, target_id: int) -> list[ImageRow]:
+    """某个内容已绑定的图片，按 sort_order 排。"""
+    return (
+        db.session.query(ImageRow)
+        .filter(ImageRow.target_type == target_type, ImageRow.target_id == target_id)
+        .order_by(ImageRow.sort_order, ImageRow.id)
+        .all()
+    )
+
+
+def covers_for(target_type: str, target_ids: list[int]) -> dict[int, ImageRow]:
+    """一批内容的封面图（每个内容第一张），一次查完，避免 N+1。
+
+    返回 {内容 id: 图片行}。
+    """
+    if not target_ids:
+        return {}
+    rows = (
+        db.session.query(ImageRow)
+        .filter(ImageRow.target_type == target_type, ImageRow.target_id.in_(target_ids))
+        .order_by(ImageRow.sort_order, ImageRow.id)
+        .all()
+    )
+    covers: dict[int, ImageRow] = {}
+    for row in rows:
+        covers.setdefault(row.target_id, row)
+    return covers
+
+
+def sync_images(
+    target_type: str, target_id: int, user_id: int, image_ids: list[int]
+) -> None:
+    """把内容的图片同步成 ``image_ids`` 里的那些（编辑时用）。
+
+    三种情况：
+      * 新上传的（target_id = 0）-> 绑定到内容上；
+      * 原来有、这次仍然保留的 -> 不动；
+      * 原来有、这次被去掉的 -> 删掉行与磁盘上的文件。
+
+    之前编辑内容时图片是直接丢的：编辑页把 image_ids 清空，
+    bind_images 收到空列表什么也不做，用户以为图还在，其实编辑页里
+    已经看不见、也没法再管它们了。
+    """
+    keep = {int(image_id) for image_id in image_ids}
+
+    # 新上传的：绑到内容上
+    bind_images(target_type, target_id, user_id, list(keep))
+
+    # 原来有、这次去掉的：删掉
+    existing = images_for(target_type, target_id)
+    for row in existing:
+        if row.id in keep:
+            continue
+        if row.user_id != user_id:
+            continue
+        _remove_file(row.url)
+        db.session.delete(row)
+    db.session.commit()
+
+
 def _remove_file(url: str) -> None:
     """删掉磁盘上的文件与缩略图。"""
     from flask import current_app
